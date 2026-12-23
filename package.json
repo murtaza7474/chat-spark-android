@@ -1,0 +1,35 @@
+{
+  "dependencies": {
+    "@noble/ciphers": "^2.5.0",
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@supabase/supabase-js": "^2.121.0",
+    "base64-js": "^1.5.1",
+    "expo": "~58.1.5",
+    "expo-secure-store": "~58.0.4",
+    "expo-status-bar": "~58.0.6",
+    "expo-system-ui": "~58.0.7",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-web": "^0.21.4"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "main": "index.ts",
+  "name": "chat-spark-android",
+  "private": true,
+  "scripts": {
+    "android": "expo run:android",
+    "export": "expo export --platform web",
+    "ios": "expo run:ios",
+    "prebuild": "expo prebuild --platform android --non-interactive",
+    "start": "expo start",
+    "typecheck": "tsc --noEmit",
+    "web": "expo start --web"
+  },
+  "version": "1.0.0"
+}

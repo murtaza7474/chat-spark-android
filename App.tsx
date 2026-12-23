@@ -1,0 +1,141 @@
+import React, { useEffect, useState } from 'react';
+import { SafeAreaView } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { COLORS } from './src/theme';
+import type { PublicUser } from './src/types';
+import type { Identity } from './src/crypto';
+import { loadIdentity } from './src/crypto';
+import { store, type Session } from './src/store';
+import {
+  AuthScreen,
+  ChatScreen,
+  ChatsScreen,
+  KeySetupScreen,
+  NewChatScreen,
+  SettingsScreen,
+  SplashScreen,
+} from './src/screens';
+
+type Screen =
+  | { name: 'splash' }
+  | { name: 'auth' }
+  | { name: 'key-setup' }
+  | { name: 'chats' }
+  | { name: 'chat'; conversationId: string }
+  | { name: 'new-chat' }
+  | { name: 'settings' };
+
+export default function App() {
+  const [screen, setScreen] = useState<Screen>({ name: 'splash' });
+  const [session, setSession] = useState<Session | null>(null);
+  const [me, setMe] = useState<PublicUser | null>(null);
+  const [identity, setIdentity] = useState<Identity | null>(null);
+
+  useEffect(() => {
+    // Restore the saved session, if any.
+    (async () => {
+      const saved = await store.loadSession();
+      if (!saved) {
+        setScreen({ name: 'auth' });
+        return;
+      }
+      const user = await store.me(saved.username);
+      if (!user) {
+        await store.saveSession(null);
+        setScreen({ name: 'auth' });
+        return;
+      }
+      const ident = await loadIdentity(saved.username);
+      setSession(saved);
+      setMe(user);
+      if (ident && ident.publicKeyJwk === user.publicKeyJwk) {
+        setIdentity(ident);
+        setScreen({ name: 'chats' });
+      } else {
+        setIdentity(null);
+        setScreen({ name: 'key-setup' });
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    store.startRealtime();
+    if (session) void store.setOnline(session.username, true);
+    // Polling in the screens is the delivery mechanism; this keeps
+    // presence fresh while the app is open.
+    const t = setInterval(() => {
+      if (session) void store.setOnline(session.username, true);
+    }, 60000);
+    return () => clearInterval(t);
+  }, [session]);
+
+  function handleAuthed(s: Session, user: PublicUser, ident: Identity | null, needsKeySetup: boolean) {
+    setSession(s);
+    setMe(user);
+    setIdentity(ident);
+    setScreen(needsKeySetup ? { name: 'key-setup' } : { name: 'chats' });
+  }
+
+  async function handleLogout() {
+    if (session) await store.setOnline(session.username, false);
+    await store.saveSession(null);
+    setSession(null);
+    setMe(null);
+    setIdentity(null);
+    setScreen({ name: 'auth' });
+  }
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
+      <StatusBar style="light" />
+      {screen.name === 'splash' ? <SplashScreen /> : null}
+      {screen.name === 'auth' ? <AuthScreen onAuthed={handleAuthed} /> : null}
+      {screen.name === 'key-setup' && session && me ? (
+        <KeySetupScreen
+          username={session.username}
+          onDone={(ident, user) => {
+            setIdentity(ident);
+            setMe(user);
+            setScreen({ name: 'chats' });
+          }}
+          onSignOut={handleLogout}
+        />
+      ) : null}
+      {screen.name === 'chats' && me && identity ? (
+        <ChatsScreen
+          me={me}
+          identity={identity}
+          onOpenChat={(id) => setScreen({ name: 'chat', conversationId: id })}
+          onNewChat={() => setScreen({ name: 'new-chat' })}
+          onSettings={() => setScreen({ name: 'settings' })}
+          onRefresh={() => undefined}
+        />
+      ) : null}
+      {screen.name === 'chat' && me && identity ? (
+        <ChatScreen
+          me={me}
+          identity={identity}
+          conversationId={screen.conversationId}
+          onBack={() => setScreen({ name: 'chats' })}
+          onDeleted={() => setScreen({ name: 'chats' })}
+        />
+      ) : null}
+      {screen.name === 'new-chat' && me ? (
+        <NewChatScreen
+          me={me}
+          onClose={() => setScreen({ name: 'chats' })}
+          onOpenConversation={(id) => setScreen({ name: 'chat', conversationId: id })}
+        />
+      ) : null}
+      {screen.name === 'settings' && me && identity ? (
+        <SettingsScreen
+          me={me}
+          identity={identity}
+          onClose={() => setScreen({ name: 'chats' })}
+          onLogout={handleLogout}
+          onMeUpdated={setMe}
+        />
+      ) : null}
+    </SafeAreaView>
+  );
+}

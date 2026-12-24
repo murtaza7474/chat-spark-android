@@ -12,12 +12,18 @@
 #      the full assets/icon.png.b64 is in the repo.
 #   3. Runs `expo prebuild` to generate the native android/ folder from
 #      app.json (Continuous Native Generation — android/ is NOT committed).
-#   3b. Bundles the JavaScript into the APK
-#      (`index.android.bundle`). A plain assembleDebug APK loads its
-#      JavaScript from Metro on a computer — that is why the first
-#      APK showed "Unable to load script" on a real phone. This
-#      step packages the bundle inside the APK, so it runs
-#      standalone, with no Metro, no USB and no Wi-Fi needed.
+#   3b. Make Gradle bundle the JavaScript into the debug APK.
+#      assembleDebug SKIPS JS bundling for debuggable variants by
+#      default (see the generated android/app/build.gradle comment:
+#      "For those we're going to skip the bundling of the JS bundle").
+#      That is why the first APK showed "Unable to load script" on a
+#      real phone — it tried to load JS from Metro on a computer.
+#      Setting debuggableVariants = [] makes Gradle bundle the JS
+#      (via Expo CLI's export:embed, the supported path for Expo
+#      projects) into the debug APK too, so it runs standalone.
+#      Do NOT use `npx react-native bundle` here: Expo projects do
+#      not ship @react-native-community/cli / @react-native/metro-config,
+#      so that command fails (that is what broke run #3).
 #   4. Runs Gradle assembleDebug to build a DEBUG APK.
 #      The APK is still signed with the standard Android debug
 #      key, which is fine for installing directly from a website.
@@ -66,11 +72,10 @@ jobs:
           ls -l assets/*.png
       - name: Generate native Android project
         run: npx expo prebuild --platform android --non-interactive --clean
-      - name: Bundle JavaScript into the APK
+      - name: Bundle JavaScript into the debug APK
         run: |
-          mkdir -p android/app/src/main/assets
-          npx react-native bundle --platform android --dev false --entry-file index.ts --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res
-          ls -lh android/app/src/main/assets/index.android.bundle
+          sed -i 's|// debuggableVariants = .*|debuggableVariants = []|' android/app/build.gradle
+          grep -n "debuggableVariants = " android/app/build.gradle
       - name: Build debug APK with Gradle
         working-directory: android
         run: |

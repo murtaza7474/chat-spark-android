@@ -71,18 +71,13 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install dependencies
         run: npm install
 
       - name: Typecheck
         run: npm run typecheck
-
-      - name: Reassemble main icon from its pieces
-        run: |
-          cat assets/icon.png.b64.part-* > assets/icon.png.b64
-          wc -c assets/icon.png.b64
 
       - name: Restore app icons from base64
         run: |

@@ -1,1 +1,34 @@
-{"expo":{"android":{"adaptiveIcon":{"backgroundColor":"#0b1220","backgroundImage":"./assets/android-icon-background.png","foregroundImage":"./assets/android-icon-foreground.png"},"package":"com.murtaza.chatspark","versionCode":1},"icon":"./assets/icon.png","ios":{"bundleIdentifier":"com.murtaza.chatspark","supportsTablet":true},"name":"Chat Spark","orientation":"portrait","plugins":["expo-secure-store"],"slug":"chat-spark","splash":{"backgroundColor":"#0b1220","image":"./assets/splash-icon.png","resizeMode":"contain"},"userInterfaceStyle":"dark","version":"1.0.0","web":{"favicon":"./assets/favicon.png"}}}
+{
+  "expo": {
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F8FAFC",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "package": "com.murtaza.chatspark",
+      "versionCode": 1
+    },
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.murtaza.chatspark",
+      "supportsTablet": true
+    },
+    "name": "Chat Spark",
+    "orientation": "portrait",
+    "plugins": [
+      "expo-secure-store"
+    ],
+    "slug": "chat-spark",
+    "splash": {
+      "backgroundColor": "#F8FAFC",
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain"
+    },
+    "userInterfaceStyle": "light",
+    "version": "1.0.0",
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

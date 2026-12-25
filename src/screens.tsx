@@ -700,12 +700,15 @@ export function ChatScreen({
             value={draft}
             onChangeText={onDraftChange}
             placeholder="Message"
-            placeholderTextColor={COLORS.dim}
+            placeholderTextColor="#a7b6cc"
             multiline
             maxLength={MAX_MESSAGE_CHARS}
           />
-          <TouchableOpacity onPress={send} disabled={!draft.trim() || busy} style={[styles.sendBtn, (!draft.trim() || busy) && { opacity: 0.35 }]}>
-            <Text style={styles.sendBtnText}>➤</Text>
+          <TouchableOpacity
+            onPress={send}
+            disabled={!draft.trim() || busy}
+            style={[styles.sendBtn, (!draft.trim() || busy) ? styles.sendBtnIdle : styles.sendBtnReady]}>
+            <Text style={[styles.sendBtnText, (!draft.trim() || busy) && { color: COLORS.dim }]}>➤</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -1040,10 +1043,26 @@ const styles = StyleSheet.create({
   bubbleText: { color: COLORS.text, fontSize: 15, lineHeight: 20 },
   bubbleMeta: { color: 'rgba(255,255,255,0.75)', fontSize: 11, textAlign: 'right', marginTop: 4 },
   bubbleDelete: { color: 'rgba(255,255,255,0.85)', fontSize: 12, marginTop: 6, textDecorationLine: 'underline' },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
-  composerInput: { flex: 1, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, color: COLORS.text, fontSize: 16, maxHeight: 120 },
-  sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.accent, alignItems: 'center', justifyContent: 'center' },
-  sendBtnText: { color: '#fff', fontSize: 18 },
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    // Solid background and room at the bottom, so the input and the
+    // send button are never half-hidden behind the Android navigation bar.
+    paddingBottom: 22,
+    backgroundColor: COLORS.bg,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  composerInput: { flex: 1, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: '#3a4a6b', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, color: COLORS.text, fontSize: 16, maxHeight: 120 },
+  sendBtn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  // Always fully visible: bright blue when ready, dark grey-blue when idle —
+  // never faded to near-invisible like before.
+  sendBtnReady: { backgroundColor: COLORS.accent },
+  sendBtnIdle: { backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: '#3a4a6b' },
+  sendBtnText: { color: '#fff', fontSize: 20 },
   blockedBar: { padding: 16, borderTopWidth: 1, borderTopColor: COLORS.border, alignItems: 'center' },
   modalWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   modal: { backgroundColor: COLORS.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%' },

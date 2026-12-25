@@ -1,16 +1,43 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { COLORS } from './theme';
+import React, { useEffect, useState } from 'react';
+import { AccessibilityInfo, Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { COLORS, DURATIONS } from './theme';
 
-// Shared animation helpers for Chat Spark.
+// Shared animation system for Chat Spark.
 // Built ONLY on React Native's built-in Animated API — no new dependency.
 // Opacity and transform only, so useNativeDriver: true everywhere here.
+//
+// Durations are deliberately VISIBLE (see DURATIONS in theme.ts): the
+// previous 280ms fades were practically invisible on a real phone.
+// Screen transitions run 400ms, message entrances 300ms, splash 900ms.
+// Nothing loops except the typing dots and the slow wave drift, and
+// nothing here blocks typing or scrolling.
 
-const EASE_OUT = 220;
-
-function useMountAnim(delay = 0, duration = 280) {
-  const progress = useRef(new Animated.Value(0)).current;
+/** True when the user asked the OS for reduced motion. Animations then
+ *  render in their finished state instead of playing. */
+export function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
   useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((v) => {
+        if (alive) setReduced(v);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return reduced;
+}
+
+function useMountAnim(delay = 0, duration: number = DURATIONS.message) {
+  const reduced = useReducedMotion();
+  const progress = useState(() => new Animated.Value(reduced ? 1 : 0))[0];
+  useEffect(() => {
+    if (reduced) {
+      progress.setValue(1);
+      return;
+    }
     const anim = Animated.timing(progress, {
       toValue: 1,
       duration,
@@ -20,7 +47,7 @@ function useMountAnim(delay = 0, duration = 280) {
     anim.start();
     return () => anim.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reduced]);
   return progress;
 }
 
@@ -28,8 +55,8 @@ function useMountAnim(delay = 0, duration = 280) {
 export function FadeIn({
   children,
   delay = 0,
-  y = 12,
-  duration = 280,
+  y = 16,
+  duration = DURATIONS.message,
   style,
 }: {
   children: React.ReactNode;
@@ -57,8 +84,8 @@ export function FadeIn({
 export function SlideIn({
   children,
   delay = 0,
-  from = 24,
-  duration = 280,
+  from = 20,
+  duration = DURATIONS.message,
   style,
 }: {
   children: React.ReactNode;
@@ -82,12 +109,14 @@ export function SlideIn({
   );
 }
 
-/** Scale from `from` to 1 and fade in on mount — used for the splash logo. */
+/** Scale from `from` to 1 and fade in on mount — used for the splash logo
+ *  and the unread badge. Default 900ms: the splash entrance is meant
+ *  to be seen, not flashed past. */
 export function PopIn({
   children,
   delay = 0,
-  from = 0.8,
-  duration = 320,
+  from = 0.7,
+  duration = DURATIONS.splash,
   style,
 }: {
   children: React.ReactNode;
@@ -114,7 +143,7 @@ export function PopIn({
 /** Gentle, slow opacity pulse in a loop — the "Made by Murtaza" signature
  *  on the splash screen. Subtle by design: 0.6 to 1, about 1.6s per breath. */
 export function Pulse({ children, style }: { children: React.ReactNode; style?: object }) {
-  const opacity = useRef(new Animated.Value(0.85)).current;
+  const opacity = useState(() => new Animated.Value(0.85))[0];
   useEffect(() => {
     const anim = Animated.loop(
       Animated.sequence([
@@ -130,6 +159,7 @@ export function Pulse({ children, style }: { children: React.ReactNode; style?: 
 }
 
 /** Pressable that scales down slightly while pressed.
+ *  Press feedback runs 150–180ms: quick, but felt.
  *  `style` goes on the touchable itself (e.g. a list row); the scale
  *  transform lives on the wrapping Animated.View. */
 export function PressScale({
@@ -143,7 +173,7 @@ export function PressScale({
   disabled?: boolean;
   style?: object;
 }) {
-  const scale = useRef(new Animated.Value(1)).current;
+  const scale = useState(() => new Animated.Value(1))[0];
   const press = (to: number, duration: number) =>
     Animated.timing(scale, { toValue: to, duration, useNativeDriver: true }).start();
   return (
@@ -152,8 +182,8 @@ export function PressScale({
         activeOpacity={0.85}
         disabled={disabled}
         onPress={onPress}
-        onPressIn={() => press(0.97, 120)}
-        onPressOut={() => press(1, 160)}
+        onPressIn={() => press(0.96, DURATIONS.press)}
+        onPressOut={() => press(1, DURATIONS.pressOut)}
         style={style}>
         {children}
       </TouchableOpacity>
@@ -173,13 +203,13 @@ export function TypingDots() {
 }
 
 function TypingDot({ index }: { index: number }) {
-  const y = useRef(new Animated.Value(0)).current;
+  const y = useState(() => new Animated.Value(0))[0];
   useEffect(() => {
     const anim = Animated.loop(
       Animated.sequence([
         Animated.delay(index * 150),
-        Animated.timing(y, { toValue: -4, duration: 220, useNativeDriver: true }),
-        Animated.timing(y, { toValue: 0, duration: 220, useNativeDriver: true }),
+        Animated.timing(y, { toValue: -4, duration: 240, useNativeDriver: true }),
+        Animated.timing(y, { toValue: 0, duration: 240, useNativeDriver: true }),
       ]),
     );
     anim.start();
@@ -193,14 +223,15 @@ function TypingDot({ index }: { index: number }) {
   );
 }
 
-/** Fade + slight slide for a whole screen when it first mounts. */
+/** Fade + slight slide for a whole screen when it first mounts.
+ *  400ms: a real transition, not a flash. */
 export function ScreenFade({ children, style }: { children: React.ReactNode; style?: object }) {
-  const progress = useMountAnim(0, 260);
+  const progress = useMountAnim(0, DURATIONS.screen);
   return (
     <Animated.View
       style={[
         style,
-        { flex: 1, opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] },
+        { flex: 1, opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] },
       ]}>
       {children}
     </Animated.View>
@@ -221,8 +252,13 @@ export function SpringIn({
   y?: number;
   style?: object;
 }) {
-  const progress = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
+  const progress = useState(() => new Animated.Value(reduced ? 1 : 0))[0];
   useEffect(() => {
+    if (reduced) {
+      progress.setValue(1);
+      return;
+    }
     const anim = Animated.spring(progress, {
       toValue: 1,
       delay,
@@ -233,7 +269,7 @@ export function SpringIn({
     anim.start();
     return () => anim.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reduced]);
   return (
     <Animated.View
       style={[
@@ -248,14 +284,14 @@ export function SpringIn({
   );
 }
 
-/** The Duet-reel wave background: deep blue base with three large,
- *  soft colour blobs (blue, violet, indigo) drifting slowly in a loop,
- *  like waves flowing behind the login card. Pure Animated API —
- *  no new dependency, opacity and transform only. */
+/** The Duet-reel wave background, restyled light: a soft white base
+ *  with three large, pale colour blobs (indigo, cyan, violet) drifting
+ *  slowly in a loop, like light waves flowing behind the login card.
+ *  Pure Animated API — no new dependency, opacity and transform only. */
 export function WaveBackground() {
-  const drift1 = useRef(new Animated.Value(0)).current;
-  const drift2 = useRef(new Animated.Value(0)).current;
-  const drift3 = useRef(new Animated.Value(0)).current;
+  const drift1 = useState(() => new Animated.Value(0))[0];
+  const drift2 = useState(() => new Animated.Value(0))[0];
+  const drift3 = useState(() => new Animated.Value(0))[0];
   useEffect(() => {
     const loop = (v: Animated.Value, to: number, duration: number) =>
       Animated.loop(
@@ -264,9 +300,9 @@ export function WaveBackground() {
           Animated.timing(v, { toValue: 0, duration, useNativeDriver: true }),
         ]),
       );
-    const a = loop(drift1, 1, 5200);
-    const b = loop(drift2, 1, 6800);
-    const c = loop(drift3, 1, 8400);
+    const a = loop(drift1, 1, 6000);
+    const b = loop(drift2, 1, 7800);
+    const c = loop(drift3, 1, 9400);
     a.start();
     b.start();
     c.start();
@@ -285,9 +321,9 @@ export function WaveBackground() {
   });
   return (
     <View pointerEvents="none" style={waveStyles.backdrop}>
-      <Animated.View style={[waveStyles.blob, waveStyles.blobBlue, move(drift1, 36, 22)]} />
-      <Animated.View style={[waveStyles.blob, waveStyles.blobViolet, move(drift2, -30, 28)]} />
-      <Animated.View style={[waveStyles.blob, waveStyles.blobIndigo, move(drift3, 24, -20)]} />
+      <Animated.View style={[waveStyles.blob, waveStyles.blobIndigo, move(drift1, 36, 22)]} />
+      <Animated.View style={[waveStyles.blob, waveStyles.blobCyan, move(drift2, -30, 28)]} />
+      <Animated.View style={[waveStyles.blob, waveStyles.blobViolet, move(drift3, 24, -20)]} />
     </View>
   );
 }
@@ -299,17 +335,17 @@ const waveStyles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#0b1220',
+    backgroundColor: COLORS.bg,
     overflow: 'hidden',
   },
-  blob: { position: 'absolute', borderRadius: 999, opacity: 0.55 },
-  blobBlue: { width: 420, height: 420, top: -120, left: -110, backgroundColor: '#2b6fd6' },
-  blobViolet: { width: 380, height: 380, top: 60, right: -140, backgroundColor: '#6d4bd8' },
-  blobIndigo: { width: 460, height: 460, bottom: -160, left: '18%', backgroundColor: '#1e4fd8' },
+  blob: { position: 'absolute', borderRadius: 999, opacity: 0.75 },
+  blobIndigo: { width: 420, height: 420, top: -120, left: -110, backgroundColor: '#DCE4FF' },
+  blobCyan: { width: 380, height: 380, top: 60, right: -140, backgroundColor: '#C9F2F9' },
+  blobViolet: { width: 460, height: 460, bottom: -160, left: '18%', backgroundColor: '#E7E0FF' },
 });
 
 const styles = StyleSheet.create({
-  typingDots: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  typingDots: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   typingDot: { width: 10, height: 10, alignItems: 'center', justifyContent: 'center' },
-  typingDotText: { color: COLORS.text, fontSize: 10, lineHeight: 12 },
+  typingDotText: { color: COLORS.accent, fontSize: 10, lineHeight: 12 },
 });

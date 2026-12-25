@@ -2,7 +2,7 @@
 
 A downloadable Android version of **Chat Spark**, Murtaza's mobile-first private messaging app.
 
-- **Dark theme, blue accents.** Tagline: *“Private conversations. No unnecessary noise.”* Footer: *“Made by Murtaza”*.
+- **Premium light theme, electric-blue and cyan accents.** Tagline: *“Private conversations. No unnecessary noise.”* Footer: *“Made by Murtaza”*.
 - **Package:** `com.murtaza.chatspark` • **Version:** 1.0.0
 - **Built with:** React Native / Expo SDK 58 (no web page in a browser — this is a real Android app).
 - **Encryption:** ECDH P-256 + AES-256-GCM, keys generated and kept on the device. This is **not** the Signal double-ratchet — see “Honest limits” below.
@@ -131,7 +131,7 @@ chat-spark-android/
 ├── assets/icon.png.b64.part-*    # Main icon, split into 14 small pieces (reassembled in the workflow)
 ├── supabase/schema.sql         # Tables + demo policies for Supabase mode
 └── src/
-    ├── theme.ts                # Dark + blue palette, tagline, footer
+    ├── theme.ts                # Light premium palette (tokens, radii, shadows, animation durations), tagline, footer
     ├── types.ts                # User / message / conversation types
     ├── crypto.ts               # ECDH P-256 + AES-256-GCM (noble), SecureStore keys
     ├── supabase.ts             # Supabase client — null when not configured

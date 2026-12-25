@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -12,12 +12,12 @@ import {
   View,
 } from 'react-native';
 import { FadeIn, PopIn, PressScale, Pulse, SlideIn, SpringIn, TypingDots, WaveBackground } from './anim';
-import { COLORS, FOOTER, MAX_MESSAGE_CHARS, TAGLINE } from './theme';
+import { COLORS, DURATIONS, FOOTER, MAX_MESSAGE_CHARS, RADII, SHADOWS, TAGLINE } from './theme';
 import type { ChatData, ConversationSummary, PublicUser } from './types';
 import type { Identity } from './crypto';
 import { createIdentity, decryptCopy, safetyNumber } from './crypto';
 import { store, type Session } from './store';
-import { Avatar, Field, PrimaryButton, SecondaryButton, disappearingLabel, displayNameOf, fmtListTime, fmtTime, lastSeenLabel } from './ui';
+import { Avatar, Card, EmptyState, Field, PrimaryButton, SecondaryButton, UnreadBadge, disappearingLabel, displayNameOf, fmtListTime, fmtTime, lastSeenLabel } from './ui';
 
 // ---------- shared ----------
 
@@ -47,22 +47,25 @@ function Header({ title, onBack, right }: { title: string; onBack?: () => void; 
 // ---------- splash / auth ----------
 
 export function SplashScreen() {
+  // Brand intro, 700–1000ms: logo pops in over 900ms, brand and tagline
+  // follow, footer pulses in last. App.tsx holds this screen for 1.5s
+  // so the whole entrance is actually seen.
   return (
     <View style={styles.splash}>
       <WaveBackground />
-      <PopIn from={0.6} duration={520}>
+      <PopIn from={0.6} duration={DURATIONS.splash}>
         <View style={styles.logo}>
           <Text style={styles.logoText}>⚡</Text>
         </View>
       </PopIn>
-      <FadeIn delay={220} y={18} duration={480}>
+      <FadeIn delay={220} y={20} duration={700}>
         <Text style={styles.brand}>CHAT SPARK</Text>
       </FadeIn>
-      <FadeIn delay={460} y={12} duration={480}>
+      <FadeIn delay={480} y={14} duration={650}>
         <Text style={styles.tagline}>{TAGLINE}</Text>
       </FadeIn>
       {/* Signature footer: fades in last, then gently pulses — never distracting. */}
-      <FadeIn delay={720} y={10} duration={480}>
+      <FadeIn delay={780} y={10} duration={600}>
         <Pulse>
           <Text style={styles.footer}>{FOOTER}</Text>
         </Pulse>
@@ -79,20 +82,10 @@ export function AuthScreen({ onAuthed }: { onAuthed: (s: Session, user: PublicUs
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   // Whole-screen fade used on a successful submit, before moving on.
-  const screenOpacity = useRef(new Animated.Value(1)).current;
-  // Sliding tab indicator: its X is half the tabs row width.
-  const [tabsWidth, setTabsWidth] = useState(0);
-  const tabX = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(tabX, {
-      toValue: mode === 'login' ? 0 : Math.max(0, (tabsWidth - 8) / 2),
-      duration: 240,
-      useNativeDriver: true,
-    }).start();
-  }, [mode, tabsWidth, tabX]);
+  const screenOpacity = useState(() => new Animated.Value(1))[0];
 
   function fadeThenAuthed(s: Session, user: PublicUser, ident: Identity | null, needsKeySetup: boolean) {
-    Animated.timing(screenOpacity, { toValue: 0, duration: 250, useNativeDriver: true }).start(() =>
+    Animated.timing(screenOpacity, { toValue: 0, duration: DURATIONS.modal, useNativeDriver: true }).start(() =>
       onAuthed(s, user, ident, needsKeySetup),
     );
   }
@@ -233,13 +226,19 @@ export function KeySetupScreen({ username, onDone, onSignOut }: { username: stri
   }
   return (
     <View style={styles.authWrap}>
-      <Text style={styles.title}>New device, new key</Text>
-      <Text style={styles.body}>
-        This device doesn&apos;t have the encryption key for @{username}. Your key never leaves the device it was created on, so it can&apos;t be copied here.
-      </Text>
-      <Text style={styles.body}>
-        Creating a new key lets you send and receive messages from this device. Messages sent to your old key will stay locked here, and people you chat with will see your key has changed.
-      </Text>
+      <SpringIn delay={0} y={20}>
+        <Text style={styles.title}>New device, new key</Text>
+      </SpringIn>
+      <SpringIn delay={90} y={16}>
+        <Text style={styles.body}>
+          This device doesn&apos;t have the encryption key for @{username}. Your key never leaves the device it was created on, so it can&apos;t be copied here.
+        </Text>
+      </SpringIn>
+      <SpringIn delay={170} y={16}>
+        <Text style={styles.body}>
+          Creating a new key lets you send and receive messages from this device. Messages sent to your old key will stay locked here, and people you chat with will see your key has changed.
+        </Text>
+      </SpringIn>
       <ErrorText message={error} />
       <PrimaryButton label={busy ? 'Creating key…' : 'Create a key for this device'} onPress={createKey} disabled={busy} />
       <SecondaryButton label="Sign out instead" onPress={onSignOut} />
@@ -269,7 +268,7 @@ export function ChatsScreen({
   const [loading, setLoading] = useState(true);
   // Search focus glow (blue border overlay, opacity only).
   const [searchFocused, setSearchFocused] = useState(false);
-  const searchGlow = useRef(new Animated.Value(0)).current;
+  const searchGlow = useState(() => new Animated.Value(0))[0];
   useEffect(() => {
     Animated.timing(searchGlow, { toValue: searchFocused ? 1 : 0, duration: 220, useNativeDriver: true }).start();
   }, [searchFocused, searchGlow]);
@@ -286,6 +285,9 @@ export function ChatsScreen({
   }
 
   useEffect(() => {
+    // Async data load on mount (setState happens after await, not
+    // synchronously) plus the 2.5s poll and the store subscription.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
     const t = setInterval(load, 2500);
     const unsub = store.subscribe(load);
@@ -328,10 +330,13 @@ export function ChatsScreen({
   return (
     <View style={styles.screen}>
       <View style={styles.chatsHeader}>
-        <View>
-          <Text style={styles.chatsTitle}>Chat Spark</Text>
-          <Text style={styles.chatsSub}>{store.mode === 'supabase' ? 'Supabase • real messaging' : 'Local demo • on this phone only'}</Text>
-        </View>
+        <TouchableOpacity onPress={onSettings} style={styles.chatsProfile} activeOpacity={0.8}>
+          <Avatar user={me} size={44} showPresence />
+          <View>
+            <Text style={styles.chatsTitle}>Chat Spark</Text>
+            <Text style={styles.chatsSub}>{store.mode === 'supabase' ? 'Supabase • real messaging' : 'Local demo • on this phone only'}</Text>
+          </View>
+        </TouchableOpacity>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <TouchableOpacity onPress={onNewChat} style={styles.iconBtn}>
             <Text style={styles.iconBtnText}>✎</Text>
@@ -342,12 +347,13 @@ export function ChatsScreen({
         </View>
       </View>
       <View style={styles.searchWrap}>
+        <Text style={styles.searchIcon}>⌕</Text>
         <TextInput
           style={styles.search}
           value={query}
           onChangeText={setQuery}
           placeholder="Search chats"
-          placeholderTextColor={COLORS.dim}
+          placeholderTextColor="#94A3B8"
           autoCapitalize="none"
           autoCorrect={false}
           onFocus={() => setSearchFocused(true)}
@@ -359,18 +365,21 @@ export function ChatsScreen({
         <Text style={styles.empty}>Loading chats…</Text>
       ) : filtered.length === 0 ? (
         <View style={styles.emptyWrap}>
-          <Text style={styles.empty}>No chats yet.</Text>
-          <Text style={styles.emptySub}>
-            Tap ✎ to start a chat with someone by their exact username. In local mode, create a second account on this phone to test, or load the demo chat below.
-          </Text>
-          {store.mode === 'local' ? <PrimaryButton label="Load a demo chat" onPress={loadDemo} /> : null}
+          <EmptyState
+            icon="💬"
+            title="No chats yet."
+            body="Tap ✎ to start a chat with someone by their exact username. In local mode, create a second account on this phone to test, or load the demo chat below."
+            action={store.mode === 'local' ? <PrimaryButton label="Load a demo chat" onPress={loadDemo} /> : undefined}
+          />
         </View>
       ) : (
         <FlatList
           data={filtered}
           keyExtractor={(c) => c.id}
+          contentContainerStyle={{ paddingBottom: 16 }}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
           renderItem={({ item, index }) => (
-            <FadeIn delay={Math.min(index, 5) * 60} y={10} duration={260}>
+            <FadeIn delay={Math.min(index, 5) * DURATIONS.stagger} y={14} duration={DURATIONS.modal}>
               <PressScale style={styles.row} onPress={() => onOpenChat(item.id)}>
                 <Avatar user={item.other} size={52} showPresence />
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -387,11 +396,7 @@ export function ChatsScreen({
                       {item.lastMessage?.mine && !item.typing ? (item.lastMessage.readAt ? '✓✓ ' : item.lastMessage.deliveredAt ? '✓✓ ' : '✓ ') : ''}
                       {previewText(item)}
                     </Text>
-                    {item.unreadCount > 0 ? (
-                      <View style={styles.badge}>
-                        <Text style={styles.badgeText}>{item.unreadCount > 99 ? '99+' : String(item.unreadCount)}</Text>
-                      </View>
-                    ) : null}
+                    <UnreadBadge count={item.unreadCount} />
                   </View>
                   <Text style={styles.rowMeta}>
                     {item.disappearingSeconds ? `⏱ ${disappearingLabel(item.disappearingSeconds)}  ` : ''}
@@ -421,10 +426,10 @@ const DISAPPEARING_OPTIONS: { label: string; seconds: number | null }[] = [
 ];
 
 function useDecrypted(chat: ChatData | null, identity: Identity) {
-  const [plain, setPlain] = useState<Record<string, string>>({});
-  const [locked, setLocked] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    if (!chat) return;
+  // Decryption is pure and synchronous, so the plaintext map is derived
+  // during render (useMemo), not set in an effect.
+  return useMemo(() => {
+    if (!chat) return { plain: {} as Record<string, string>, locked: new Set<string>() };
     const next: Record<string, string> = {};
     const lockedNext = new Set<string>();
     for (const m of chat.messages) {
@@ -438,10 +443,8 @@ function useDecrypted(chat: ChatData | null, identity: Identity) {
         lockedNext.add(m.id);
       }
     }
-    setPlain(next);
-    setLocked(lockedNext);
+    return { plain: next, locked: lockedNext };
   }, [chat, identity]);
-  return { plain, locked };
 }
 
 export function ChatScreen({
@@ -477,6 +480,9 @@ export function ChatScreen({
   }
 
   useEffect(() => {
+    // Async data load on mount (setState happens after await, not
+    // synchronously) plus the 2.5s poll and the store subscription.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
     const t = setInterval(load, 2500);
     const unsub = store.subscribe(load);
@@ -633,20 +639,20 @@ export function ChatScreen({
           const text = plain[m.id];
           return (
             <SlideIn
-              from={m.mine ? 24 : -24}
-              duration={260}
+              from={m.mine ? 16 : -16}
+              duration={DURATIONS.message}
               style={[styles.bubbleRow, m.mine ? { justifyContent: 'flex-end' } : { justifyContent: 'flex-start' }]}>
               <View style={[styles.bubble, m.mine ? styles.bubbleMine : styles.bubbleOther]}>
                 {m.deleted ? (
-                  <Text style={[styles.bubbleText, { fontStyle: 'italic', opacity: 0.7 }]}>This message was deleted</Text>
+                  <Text style={[styles.bubbleText, m.mine && styles.bubbleTextMine, { fontStyle: 'italic', opacity: 0.7 }]}>This message was deleted</Text>
                 ) : locked.has(m.id) ? (
-                  <Text style={[styles.bubbleText, { fontStyle: 'italic', opacity: 0.8 }]}>🔒 Can&apos;t decrypt on this device</Text>
+                  <Text style={[styles.bubbleText, m.mine && styles.bubbleTextMine, { fontStyle: 'italic', opacity: 0.8 }]}>🔒 Can&apos;t decrypt on this device</Text>
                 ) : text === undefined ? (
-                  <Text style={[styles.bubbleText, { opacity: 0.7 }]}>Decrypting…</Text>
+                  <Text style={[styles.bubbleText, m.mine && styles.bubbleTextMine, { opacity: 0.7 }]}>Decrypting…</Text>
                 ) : (
-                  <Text style={styles.bubbleText}>{text}</Text>
+                  <Text style={[styles.bubbleText, m.mine && styles.bubbleTextMine]}>{text}</Text>
                 )}
-                <Text style={styles.bubbleMeta}>
+                <Text style={[styles.bubbleMeta, m.mine && styles.bubbleMetaMine]}>
                   {m.expiresAt ? '⏱ ' : ''}
                   {fmtTime(m.createdAt)}
                   {m.mine ? (m.readAt ? ' ✓✓' : m.deliveredAt ? ' ✓✓' : ' ✓') : ''}
@@ -666,14 +672,16 @@ export function ChatScreen({
                         },
                       ])
                     }>
-                    <Text style={styles.bubbleDelete}>Delete for everyone</Text>
+                    <Text style={[styles.bubbleDelete, m.mine && styles.bubbleDeleteMine]}>Delete for everyone</Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
             </SlideIn>
           );
         }}
-        ListEmptyComponent={<Text style={styles.empty}>No messages yet. Say hello to {displayNameOf(other)}.</Text>}
+        ListEmptyComponent={
+          <EmptyState icon="👋" title="No messages yet." body={`Say hello to ${displayNameOf(other)} — your first message is end-to-end encrypted.`} />
+        }
         ListFooterComponent={
           chat.typing ? (
             <View style={[styles.bubbleRow, { justifyContent: 'flex-start' }]}>
@@ -700,7 +708,7 @@ export function ChatScreen({
             value={draft}
             onChangeText={onDraftChange}
             placeholder="Message"
-            placeholderTextColor="#a7b6cc"
+            placeholderTextColor="#94A3B8"
             multiline
             maxLength={MAX_MESSAGE_CHARS}
           />
@@ -820,16 +828,19 @@ export function NewChatScreen({
   return (
     <View style={styles.screen}>
       <Header title="New chat" onBack={onClose} />
-      <TextInput
-        style={[styles.search, { marginTop: 12, marginHorizontal: 16 }]}
-        value={query}
-        onChangeText={search}
-        placeholder="Search by username"
-        placeholderTextColor={COLORS.dim}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoFocus
-      />
+      <View style={styles.searchWrap}>
+        <Text style={styles.searchIcon}>⌕</Text>
+        <TextInput
+          style={styles.search}
+          value={query}
+          onChangeText={search}
+          placeholder="Search by username"
+          placeholderTextColor={COLORS.dim}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoFocus
+        />
+      </View>
       <ErrorText message={error} />
       {query.trim().length < 2 ? (
         <Text style={styles.empty}>Type at least 2 characters of a username. People are only findable by their exact username — there&apos;s no public directory.</Text>
@@ -907,47 +918,57 @@ export function SettingsScreen({
         <Text style={styles.modalSub}>@{me.username}</Text>
       </View>
       <View style={{ marginTop: 20 }}>
-        <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="How people see you" autoCapitalize="words" />
-        <Field label="Bio" value={bio} onChangeText={setBio} placeholder="A short bio" autoCapitalize="sentences" />
-        <ErrorText message={error} />
-        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-        <PrimaryButton label="Save profile" onPress={save} />
+        <Card>
+          <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="How people see you" autoCapitalize="words" />
+          <Field label="Bio" value={bio} onChangeText={setBio} placeholder="A short bio" autoCapitalize="sentences" />
+          <ErrorText message={error} />
+          {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+          <PrimaryButton label="Save profile" onPress={save} />
+        </Card>
       </View>
 
       <Text style={styles.sectionTitle}>Notifications</Text>
-      <TouchableOpacity style={styles.toggleRow} onPress={() => setNotifications(!notifications)}>
-        <Text style={styles.toggleLabel}>In-app notifications</Text>
-        <Text style={styles.toggleValue}>{notifications ? 'On' : 'Off'}</Text>
-      </TouchableOpacity>
-      <Text style={styles.sectionNote}>Push notifications need a push service (Expo Push / FCM) and are not included in this free build — muting a chat hides its badge in the list.</Text>
+      <Card>
+        <TouchableOpacity style={styles.toggleRow} onPress={() => setNotifications(!notifications)}>
+          <Text style={styles.toggleLabel}>In-app notifications</Text>
+          <Text style={styles.toggleValue}>{notifications ? 'On' : 'Off'}</Text>
+        </TouchableOpacity>
+      </Card>
+      <Text style={[styles.sectionNote, { paddingHorizontal: 16 }]}>Push notifications need a push service (Expo Push / FCM) and are not included in this free build — muting a chat hides its badge in the list.</Text>
 
       <Text style={styles.sectionTitle}>Your safety number</Text>
-      <Text style={styles.mono}>{safetyNumber(identity.publicKeyJwk)}</Text>
-      <Text style={styles.sectionNote}>Compare this with what your contact sees for you. If it changes, your key changed — usually a new device.</Text>
+      <Card>
+        <Text style={styles.mono}>{safetyNumber(identity.publicKeyJwk)}</Text>
+        <Text style={styles.sectionNote}>Compare this with what your contact sees for you. If it changes, your key changed — usually a new device.</Text>
+      </Card>
 
       <Text style={styles.sectionTitle}>Blocked accounts</Text>
-      {blocked.length === 0 ? (
-        <Text style={styles.sectionNote}>Nobody blocked.</Text>
-      ) : (
-        blocked.map((u) => (
-          <View key={u} style={styles.toggleRow}>
-            <Text style={styles.toggleLabel}>@{u}</Text>
-            <TouchableOpacity
-              onPress={async () => {
-                await store.unblockUser(me.username, u);
-                setBlocked(await store.listBlocked(me.username));
-              }}>
-              <Text style={{ color: COLORS.accent }}>Unblock</Text>
-            </TouchableOpacity>
-          </View>
-        ))
-      )}
+      <Card>
+        {blocked.length === 0 ? (
+          <Text style={styles.sectionNote}>Nobody blocked.</Text>
+        ) : (
+          blocked.map((u) => (
+            <View key={u} style={styles.toggleRow}>
+              <Text style={styles.toggleLabel}>@{u}</Text>
+              <TouchableOpacity
+                onPress={async () => {
+                  await store.unblockUser(me.username, u);
+                  setBlocked(await store.listBlocked(me.username));
+                }}>
+                <Text style={{ color: COLORS.accent }}>Unblock</Text>
+              </TouchableOpacity>
+            </View>
+          ))
+        )}
+      </Card>
 
       <Text style={styles.sectionTitle}>About this build</Text>
-      <Text style={styles.sectionNote}>
-        Chat Spark 1.0.0 • {store.mode === 'supabase' ? 'Supabase backend' : 'Local demo backend'} • Package com.murtaza.chatspark{'\n'}
-        Encryption: ECDH P-256 + AES-256-GCM, keys on this device. This is not the Signal double-ratchet.
-      </Text>
+      <Card>
+        <Text style={styles.sectionNote}>
+          Chat Spark 1.0.0 • {store.mode === 'supabase' ? 'Supabase backend' : 'Local demo backend'} • Package com.murtaza.chatspark{'\n'}
+          Encryption: ECDH P-256 + AES-256-GCM, keys on this device. This is not the Signal double-ratchet.
+        </Text>
+      </Card>
 
       <SecondaryButton label="Sign out" onPress={onLogout} />
       <FadeIn delay={300} y={6}>
@@ -962,8 +983,17 @@ export function SettingsScreen({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.bg },
   splash: { flex: 1, backgroundColor: COLORS.bg, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  logo: { width: 64, height: 64, borderRadius: 20, backgroundColor: COLORS.accent, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
-  logoText: { fontSize: 32, color: '#fff' },
+  logo: {
+    width: 76,
+    height: 76,
+    borderRadius: 24,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 22,
+    ...SHADOWS.fab,
+  },
+  logoText: { fontSize: 36, color: '#fff' },
   brand: { color: COLORS.text, fontSize: 30, fontWeight: '800', letterSpacing: 6 },
   brandSmall: { color: COLORS.text, fontSize: 24, fontWeight: '800', letterSpacing: 5 },
   tagline: { color: COLORS.dim, fontSize: 15, marginTop: 10, textAlign: 'center' },
@@ -976,73 +1006,73 @@ const styles = StyleSheet.create({
   authCard: {
     flexGrow: 1,
     backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: RADII.sheet,
+    borderTopRightRadius: RADII.sheet,
     padding: 24,
     paddingTop: 28,
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: -6 },
-    elevation: 8,
+    ...SHADOWS.sheet,
   },
   authHeading: { color: COLORS.text, fontSize: 26, fontWeight: '800' },
   authSub: { color: COLORS.dim, fontSize: 14, marginTop: 6, marginBottom: 20 },
   authSwitch: { alignItems: 'center', marginTop: 16 },
   authSwitchText: { color: COLORS.dim, fontSize: 14 },
   authSwitchLink: { color: COLORS.accent, fontWeight: '700' },
-  modeNote: { color: COLORS.accent, fontSize: 13, marginTop: 12 },
-  tabs: { flexDirection: 'row', backgroundColor: COLORS.surface, borderRadius: 12, padding: 4, marginTop: 28, marginBottom: 18 },
+  modeNote: { color: COLORS.accent, fontSize: 13, fontWeight: '600', marginTop: 12 },
+  tabs: { flexDirection: 'row', backgroundColor: COLORS.surface2, borderRadius: 12, padding: 4, marginTop: 28, marginBottom: 18 },
   tab: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
   tabIndicator: { position: 'absolute', left: 4, bottom: 4, height: 3, backgroundColor: COLORS.accent, borderRadius: 2 },
-  tabActive: { backgroundColor: COLORS.surface2 },
+  tabActive: { backgroundColor: COLORS.surface },
   tabText: { color: COLORS.dim, fontSize: 15 },
   tabTextActive: { color: COLORS.text, fontWeight: '600' },
   lockNote: { color: COLORS.dim, fontSize: 13, lineHeight: 19, marginTop: 18 },
-  error: { color: COLORS.danger, fontSize: 14, marginVertical: 8 },
+  error: { color: COLORS.danger, fontSize: 14, fontWeight: '600', marginVertical: 8 },
   notice: { color: COLORS.presence, fontSize: 14, marginVertical: 8 },
-  title: { color: COLORS.text, fontSize: 24, fontWeight: '700', marginBottom: 8 },
+  title: { color: COLORS.text, fontSize: 24, fontWeight: '800', marginBottom: 8 },
   body: { color: COLORS.dim, fontSize: 15, lineHeight: 22, marginBottom: 10 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 12, backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   headerTitle: { color: COLORS.text, fontSize: 17, fontWeight: '700', flex: 1, textAlign: 'center' },
   headerBack: { width: 60, paddingVertical: 6 },
-  headerBackText: { color: COLORS.accent, fontSize: 15 },
-  chatsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8 },
-  chatsTitle: { color: COLORS.text, fontSize: 26, fontWeight: '800' },
+  headerBackText: { color: COLORS.accent, fontSize: 15, fontWeight: '600' },
+  chatsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  chatsProfile: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 },
+  chatsTitle: { color: COLORS.text, fontSize: 24, fontWeight: '800' },
   chatsSub: { color: COLORS.dim, fontSize: 12, marginTop: 2 },
-  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.surface, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.surface2, alignItems: 'center', justifyContent: 'center' },
   iconBtnText: { color: COLORS.text, fontSize: 18 },
-  search: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, color: COLORS.text, fontSize: 15 },
-  searchWrap: { marginHorizontal: 16, marginBottom: 8 },
-  searchGlow: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 1.5, borderColor: COLORS.accent, borderRadius: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  search: { flex: 1, color: COLORS.text, fontSize: 15, paddingVertical: 10 },
+  searchIcon: { color: COLORS.dim, fontSize: 18, marginRight: 8 },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 12, marginBottom: 8, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, borderRadius: 16, paddingHorizontal: 14 },
+  searchGlow: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderWidth: 2, borderColor: COLORS.accent, borderRadius: 16 },
+  separator: { height: 1, backgroundColor: COLORS.border, marginLeft: 84, marginRight: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: COLORS.surface },
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  rowName: { color: COLORS.text, fontSize: 16, fontWeight: '600' },
+  rowName: { color: COLORS.text, fontSize: 16, fontWeight: '700' },
   rowTime: { color: COLORS.dim, fontSize: 12 },
-  rowBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 2 },
+  rowBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 3 },
   rowPreview: { color: COLORS.dim, fontSize: 14, flex: 1 },
-  rowMeta: { color: COLORS.dim, fontSize: 12, marginTop: 2 },
-  badge: { backgroundColor: COLORS.accent, borderRadius: 999, minWidth: 20, height: 20, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  badgeText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  rowMeta: { color: COLORS.dim, fontSize: 12, marginTop: 3 },
   empty: { color: COLORS.dim, fontSize: 15, textAlign: 'center', padding: 24 },
   emptyWrap: { padding: 16, alignItems: 'center' },
   emptySub: { color: COLORS.dim, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 8 },
-  chatHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  chatHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 8, backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   chatHeaderMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
   chatName: { color: COLORS.text, fontSize: 16, fontWeight: '700' },
   chatStatus: { color: COLORS.dim, fontSize: 13 },
-  menu: { backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border, paddingVertical: 4 },
+  menu: { backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border, paddingVertical: 4, ...SHADOWS.card },
   menuItem: { paddingHorizontal: 16, paddingVertical: 12 },
   menuText: { color: COLORS.text, fontSize: 15 },
-  lockBanner: { backgroundColor: COLORS.surface, margin: 12, borderRadius: 12, padding: 12 },
+  lockBanner: { backgroundColor: COLORS.surface, margin: 12, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.card },
   lockBannerText: { color: COLORS.dim, fontSize: 13, lineHeight: 18 },
-  bubbleRow: { flexDirection: 'row', marginVertical: 2 },
-  bubble: { maxWidth: '78%', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10 },
-  bubbleMine: { backgroundColor: COLORS.bubbleMine, borderBottomRightRadius: 6 },
-  bubbleOther: { backgroundColor: COLORS.bubbleOther, borderBottomLeftRadius: 6 },
-  bubbleText: { color: COLORS.text, fontSize: 15, lineHeight: 20 },
-  bubbleMeta: { color: 'rgba(255,255,255,0.75)', fontSize: 11, textAlign: 'right', marginTop: 4 },
-  bubbleDelete: { color: 'rgba(255,255,255,0.85)', fontSize: 12, marginTop: 6, textDecorationLine: 'underline' },
+  bubbleRow: { flexDirection: 'row', marginVertical: 3 },
+  bubble: { maxWidth: '78%', borderRadius: RADII.bubble, paddingHorizontal: 14, paddingVertical: 10 },
+  bubbleMine: { backgroundColor: COLORS.bubbleMine, borderBottomRightRadius: RADII.bubbleTail, ...SHADOWS.fab },
+  bubbleOther: { backgroundColor: COLORS.bubbleOther, borderBottomLeftRadius: RADII.bubbleTail, borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.bubble },
+  bubbleText: { color: COLORS.text, fontSize: 15, lineHeight: 21 },
+  bubbleTextMine: { color: COLORS.textOnAccent },
+  bubbleMeta: { color: COLORS.dim, fontSize: 11, textAlign: 'right', marginTop: 4 },
+  bubbleMetaMine: { color: COLORS.bubbleMineMeta },
+  bubbleDelete: { color: COLORS.dim, fontSize: 12, marginTop: 6, textDecorationLine: 'underline' },
+  bubbleDeleteMine: { color: COLORS.bubbleMineDelete },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -1053,30 +1083,30 @@ const styles = StyleSheet.create({
     // send button sit clearly ABOVE the phone's own back / home /
     // recent-apps buttons (about 48px tall) instead of mixing with them.
     paddingBottom: 56,
-    backgroundColor: COLORS.bg,
+    backgroundColor: COLORS.surface,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },
-  composerInput: { flex: 1, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: '#3a4a6b', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, color: COLORS.text, fontSize: 16, maxHeight: 120 },
-  sendBtn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
-  // Always fully visible: bright blue when ready, dark grey-blue when idle —
+  composerInput: { flex: 1, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 11, color: COLORS.text, fontSize: 16, maxHeight: 120 },
+  sendBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  // Always fully visible: bright blue when ready, light grey-blue when idle —
   // never faded to near-invisible like before.
-  sendBtnReady: { backgroundColor: COLORS.accent },
-  sendBtnIdle: { backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: '#3a4a6b' },
+  sendBtnReady: { backgroundColor: COLORS.accent, ...SHADOWS.fab },
+  sendBtnIdle: { backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border },
   sendBtnText: { color: '#fff', fontSize: 20 },
-  blockedBar: { padding: 16, borderTopWidth: 1, borderTopColor: COLORS.border, alignItems: 'center' },
-  modalWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-  modal: { backgroundColor: COLORS.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%' },
-  modalTitle: { color: COLORS.text, fontSize: 19, fontWeight: '700', marginBottom: 6 },
+  blockedBar: { padding: 16, borderTopWidth: 1, borderTopColor: COLORS.border, alignItems: 'center', backgroundColor: COLORS.surface },
+  modalWrap: { flex: 1, backgroundColor: COLORS.scrim, justifyContent: 'flex-end' },
+  modal: { backgroundColor: COLORS.surface, borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet, padding: 20, maxHeight: '85%', ...SHADOWS.sheet },
+  modalTitle: { color: COLORS.text, fontSize: 19, fontWeight: '800', marginBottom: 6 },
   modalSub: { color: COLORS.dim, fontSize: 14, marginBottom: 10 },
   modalSection: { color: COLORS.dim, fontSize: 13, lineHeight: 19, marginTop: 12 },
   mono: { color: COLORS.text, fontFamily: 'monospace', fontSize: 14, lineHeight: 20, marginTop: 10, backgroundColor: COLORS.surface2, borderRadius: 10, padding: 12 },
   optionRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   optionText: { color: COLORS.text, fontSize: 15 },
   settingsWrap: { flexGrow: 1, backgroundColor: COLORS.bg, paddingBottom: 24 },
-  sectionTitle: { color: COLORS.text, fontSize: 16, fontWeight: '700', marginTop: 24, paddingHorizontal: 16 },
-  sectionNote: { color: COLORS.dim, fontSize: 13, lineHeight: 19, paddingHorizontal: 16, marginTop: 6 },
-  toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
+  sectionTitle: { color: COLORS.text, fontSize: 16, fontWeight: '700', marginTop: 24, marginBottom: 8, paddingHorizontal: 16 },
+  sectionNote: { color: COLORS.dim, fontSize: 13, lineHeight: 19, marginTop: 6 },
+  toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },
   toggleLabel: { color: COLORS.text, fontSize: 15 },
   toggleValue: { color: COLORS.dim, fontSize: 15 },
 });

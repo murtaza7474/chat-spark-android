@@ -106,11 +106,38 @@ npx expo prebuild --platform android --clean   # generate android/ (git-ignored)
 
 A local Android build needs Android Studio + Java 17 — that is exactly what the GitHub workflow does for you in the cloud, so you do not need it on your own machine.
 
+## Small updates without reinstalling (over-the-air updates)
+
+Chat Spark uses **Expo Updates (OTA)**. Once the one-time setup below is done, most changes reach phones that already have the app installed as a **small update inside the app** — no uninstall, no new APK download.
+
+- **Updates automatically:** screens, colours, text, animations, chat layout, login screen — anything that is only JavaScript.
+- **Still needs a new APK:** a new native feature, a new permission, a new native library, or an Expo SDK upgrade. Those change the app itself, not just its JavaScript.
+- **How it works:** when the app opens, it quietly checks for a new update (`App.tsx`, `expo-updates`). If one is there, it downloads it in the background and restarts the app once so the new version runs. If the check fails — no internet, no update server yet — nothing happens: the app just opens normally with the version it already has. It never shows an error and never blocks you from chatting.
+
+### One-time setup still needed (Expo account)
+
+This part is **not done yet**, and only Murtaza can do it — it needs his own free Expo account:
+
+1. Go to **https://expo.dev** and create a free account (sign up with email or GitHub).
+2. On his computer (or in a terminal where he is signed in), run:
+   ```bash
+   npx eas-cli login
+   npx eas-cli init --id <the project id Expo gives him>
+   ```
+   `eas init` links this project to his Expo account and fills in the missing pieces automatically: the project ID in `app.json` (`extra.eas.projectId`) and the update address (`updates.url` — `https://u.expo.dev/<project-id>`). **Do not invent or guess a project ID** — the real one only exists after the project is created on expo.dev.
+3. After that, publish an update instead of building a new APK whenever the change is JavaScript-only:
+   ```bash
+   npx eas-cli update --branch production --message "What changed"
+   ```
+   The next APK build after linking must be installed once (it is the first build that knows where to look for updates). After that, JavaScript-only updates arrive on their own.
+
+Until step 2 is done, the update code is installed and ready but switched off by itself (`Updates.isEnabled` is false with no update URL), so the app behaves exactly as before and every change still ships as a new APK.
+
 ## Honest limits — read before sharing the APK
 
 - **Android only.** iPhone users **in India cannot install an app downloaded from a website** — Apple only allows that in the EU (and alternative marketplaces in the EU, Japan and Brazil). iPhone users need the App Store or TestFlight, which needs a $99/year Apple Developer account. There is no free way around that from this project.
 - **Debug APK, not a Play Store release.** The workflow builds a debug APK signed with Android's standard debug key. It installs fine from a website, but it is **not** a Play Store release (that needs a release keystore, an AAB instead of an APK, and a $25 one-time Google Play developer account). Anyone who installs it will see Android's “unknown developer” warning — that is normal for sideloading.
-- **Updates need a new build.** There are no automatic updates. To ship a fix, push the code, wait for a new build, and everyone downloads and installs the new APK over the old one.
+- **Big changes still need a new APK.** Small (JavaScript-only) changes update over the air once the Expo account setup above is done. Native changes — new libraries, permissions, SDK upgrades — still need a new build and a fresh APK install.
 - **Encryption is not Signal.** ECDH P-256 + AES-256-GCM with a long-term identity key, as in the original Chat Spark. If a device's private key is ever extracted, past messages to that key can be read. Metadata (who messaged whom, when) is visible to the server / Supabase.
 - **Passwords are demo-grade.** Passwords are stored as SHA-256(salt + password). That is not bcrypt/argon2 and there is no server-side verification. Do not reuse a password you use anywhere else, and do not treat this as a production-grade secure messenger.
 - **Supabase demo policies are permissive.** The SQL in `supabase/schema.sql` lets the anon key read/write the tables, because Chat Spark accounts are username + password, not Supabase Auth email accounts. Messages are ciphertext-only, but metadata is visible to anyone with the anon key. For a real production app, switch to Supabase Auth + restrictive row-level security first.

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { COLORS } from './src/theme';
+import { ScreenFade } from './src/anim';
 import type { PublicUser } from './src/types';
 import type { Identity } from './src/crypto';
 import { loadIdentity } from './src/crypto';
@@ -85,9 +86,14 @@ export default function App() {
     setScreen({ name: 'auth' });
   }
 
+  // The key changes on every screen switch, so the new screen mounts fresh
+  // and fades + slides in instead of cutting in instantly.
+  const screenKey = screen.name === 'chat' ? `chat-${screen.conversationId}` : screen.name;
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <StatusBar style="light" />
+      <ScreenFade key={screenKey}>
       {screen.name === 'splash' ? <SplashScreen /> : null}
       {screen.name === 'auth' ? <AuthScreen onAuthed={handleAuthed} /> : null}
       {screen.name === 'key-setup' && session && me ? (
@@ -136,6 +142,7 @@ export default function App() {
           onMeUpdated={setMe}
         />
       ) : null}
+      </ScreenFade>
     </SafeAreaView>
   );
 }

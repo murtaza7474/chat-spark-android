@@ -29,11 +29,12 @@
       "url": "https://u.expo.dev/19c5c078-4f59-45c0-ac2c-e157384b6ba3"
     },
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-font"
     ],
     "slug": "chat-spark",
     "splash": {
-      "backgroundColor": "#F8FAFC",
+      "backgroundColor": "#FBE4D6",
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain"
     },

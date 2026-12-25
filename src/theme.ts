@@ -14,5 +14,5 @@ export const COLORS = {
 } as const;
 
 export const TAGLINE = 'Private conversations. No unnecessary noise.';
-export const FOOTER = 'Powered by murtaza';
+export const FOOTER = 'Made by Murtaza';
 export const MAX_MESSAGE_CHARS = 4000;

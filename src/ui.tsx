@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { COLORS } from './theme';
 import type { PublicUser } from './types';
 
@@ -84,6 +84,18 @@ export function Avatar({ user, size = 48, showPresence = false }: { user: Public
   );
 }
 
+/** Press feedback: the button scales down slightly while pressed. */
+function usePressScale() {
+  const scale = useRef(new Animated.Value(1)).current;
+  const press = (to: number, duration: number) =>
+    Animated.timing(scale, { toValue: to, duration, useNativeDriver: true }).start();
+  return {
+    scale,
+    onPressIn: () => press(0.96, 120),
+    onPressOut: () => press(1, 180),
+  };
+}
+
 export function PrimaryButton({
   label,
   onPress,
@@ -95,21 +107,29 @@ export function PrimaryButton({
   disabled?: boolean;
   danger?: boolean;
 }) {
+  const { scale, onPressIn, onPressOut } = usePressScale();
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={disabled}
-      style={[styles.primary, danger && { backgroundColor: COLORS.danger }, disabled && { opacity: 0.5 }]}>
-      <Text style={styles.primaryText}>{label}</Text>
-    </TouchableOpacity>
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <TouchableOpacity
+        onPress={onPress}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        disabled={disabled}
+        style={[styles.primary, danger && { backgroundColor: COLORS.danger }, disabled && { opacity: 0.5 }]}>
+        <Text style={styles.primaryText}>{label}</Text>
+      </TouchableOpacity>
+    </Animated.View>
   );
 }
 
 export function SecondaryButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const { scale, onPressIn, onPressOut } = usePressScale();
   return (
-    <TouchableOpacity onPress={onPress} style={styles.secondary}>
-      <Text style={styles.secondaryText}>{label}</Text>
-    </TouchableOpacity>
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <TouchableOpacity onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut} style={styles.secondary}>
+        <Text style={styles.secondaryText}>{label}</Text>
+      </TouchableOpacity>
+    </Animated.View>
   );
 }
 
@@ -128,19 +148,31 @@ export function Field({
   secureTextEntry?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
 }) {
+  // Focus glow: a blue border overlay fades in (opacity only, native driver)
+  // when the field is focused, and fades out on blur.
+  const [focused, setFocused] = useState(false);
+  const glow = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(glow, { toValue: focused ? 1 : 0, duration: 220, useNativeDriver: true }).start();
+  }, [focused, glow]);
   return (
     <View style={{ marginBottom: 12 }}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={styles.input}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={COLORS.dim}
-        secureTextEntry={secureTextEntry}
-        autoCapitalize={autoCapitalize}
-        autoCorrect={false}
-      />
+      <View>
+        <TextInput
+          style={styles.input}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={COLORS.dim}
+          secureTextEntry={secureTextEntry}
+          autoCapitalize={autoCapitalize}
+          autoCorrect={false}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+        />
+        <Animated.View pointerEvents="none" style={[styles.inputGlow, { opacity: glow }]} />
+      </View>
     </View>
   );
 }
@@ -172,5 +204,15 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     color: COLORS.text,
     fontSize: 15,
+  },
+  inputGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderWidth: 1.5,
+    borderColor: COLORS.accent,
+    borderRadius: 12,
   },
 });

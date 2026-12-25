@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as Updates from 'expo-updates';
 import { COLORS } from './src/theme';
 import { ScreenFade } from './src/anim';
 import type { PublicUser } from './src/types';
@@ -42,6 +43,27 @@ export default function App() {
   useEffect(() => {
     if (pendingScreen && splashReady) setScreen(pendingScreen);
   }, [pendingScreen, splashReady]);
+
+  // Over-the-air updates (Expo Updates): when a small update is published
+  // (screens, colours, animations, text), download it silently on launch
+  // and restart the app once so it takes effect — no APK reinstall.
+  // Fully guarded: in development, in Expo Go, or before the app is linked
+  // to an Expo project (no update URL yet), Updates.isEnabled is false and
+  // this does nothing. Any failure is swallowed on purpose — the app must
+  // never block, crash or show an error just because an update check failed.
+  useEffect(() => {
+    (async () => {
+      try {
+        if (__DEV__ || !Updates.isEnabled) return;
+        const check = await Updates.checkForUpdateAsync();
+        if (!check.isAvailable) return;
+        await Updates.fetchUpdateAsync();
+        await Updates.reloadAsync();
+      } catch {
+        // Silent on purpose: keep using the installed version.
+      }
+    })();
+  }, []);
   const [session, setSession] = useState<Session | null>(null);
   const [me, setMe] = useState<PublicUser | null>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);

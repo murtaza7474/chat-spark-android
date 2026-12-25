@@ -28,6 +28,20 @@ type Screen =
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'splash' });
+  // The splash animation takes ~1.2s to play (logo pop, brand, tagline,
+  // footer). Hold it for at least 1.5s so it is actually seen, instead
+  // of jumping straight to login the moment the session check finishes.
+  const [splashReady, setSplashReady] = useState(false);
+  const [pendingScreen, setPendingScreen] = useState<Screen | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setSplashReady(true), 1500);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (pendingScreen && splashReady) setScreen(pendingScreen);
+  }, [pendingScreen, splashReady]);
   const [session, setSession] = useState<Session | null>(null);
   const [me, setMe] = useState<PublicUser | null>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);
@@ -37,13 +51,13 @@ export default function App() {
     (async () => {
       const saved = await store.loadSession();
       if (!saved) {
-        setScreen({ name: 'auth' });
+        setPendingScreen({ name: 'auth' });
         return;
       }
       const user = await store.me(saved.username);
       if (!user) {
         await store.saveSession(null);
-        setScreen({ name: 'auth' });
+        setPendingScreen({ name: 'auth' });
         return;
       }
       const ident = await loadIdentity(saved.username);
@@ -51,10 +65,10 @@ export default function App() {
       setMe(user);
       if (ident && ident.publicKeyJwk === user.publicKeyJwk) {
         setIdentity(ident);
-        setScreen({ name: 'chats' });
+        setPendingScreen({ name: 'chats' });
       } else {
         setIdentity(null);
-        setScreen({ name: 'key-setup' });
+        setPendingScreen({ name: 'key-setup' });
       }
     })();
   }, []);

@@ -10,6 +10,7 @@
     "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.25",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
@@ -18,6 +19,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"
   },
   "main": "index.ts",
@@ -30,7 +33,8 @@
     "prebuild": "expo prebuild --platform android --non-interactive",
     "start": "expo start",
     "typecheck": "tsc --noEmit",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "lint": "expo lint"
   },
   "version": "1.0.0"
 }

@@ -2,7 +2,7 @@
 
 A downloadable Android version of **Chat Spark**, Murtaza's mobile-first private messaging app.
 
-- **Dark theme, blue accents.** Tagline: *“Private conversations. No unnecessary noise.”* Footer: *“Powered by murtaza”*.
+- **Dark theme, blue accents.** Tagline: *“Private conversations. No unnecessary noise.”* Footer: *“Made by Murtaza”*.
 - **Package:** `com.murtaza.chatspark` • **Version:** 1.0.0
 - **Built with:** React Native / Expo SDK 58 (no web page in a browser — this is a real Android app).
 - **Encryption:** ECDH P-256 + AES-256-GCM, keys generated and kept on the device. This is **not** the Signal double-ratchet — see “Honest limits” below.
@@ -128,6 +128,7 @@ chat-spark-android/
 ├── package.json                # Scripts: start / typecheck / export / prebuild
 ├── .env.example                # Supabase values to copy into .env (no real keys)
 ├── .github/workflows/build-apk.yml   # Free Gradle APK build on GitHub Actions
+├── assets/icon.png.b64.part-*    # Main icon, split into 14 small pieces (reassembled in the workflow)
 ├── supabase/schema.sql         # Tables + demo policies for Supabase mode
 └── src/
     ├── theme.ts                # Dark + blue palette, tagline, footer
@@ -141,4 +142,6 @@ chat-spark-android/
 
 ## What still needs Murtaza
 
-Nothing is published and no APK file exists yet — a cloud build can only run from **his** GitHub account. The exact next step is Step 1 above: create the public GitHub repo, upload this folder, and the first build starts on its own.
+Nothing is published and no APK file exists yet — a cloud build can only run from **his** GitHub account. 24 of the files are already in the public repo `murtaza7474/chat-spark-android`. Only **one file** is still missing, and only he can add it, because the GitHub App has no Workflows permission: `.github/workflows/build-apk.yml` — upload it on github.com (open `.github`, then `workflows`, then Add file → Upload files → Commit changes). The build starts on its own once it is there.
+
+Two files that used to be on that list are no longer needed: `package-lock.json` is not committed (the workflow runs `npm install` and generates it), and the main icon `assets/icon.png` is rebuilt in the workflow from 14 small pieces (`assets/icon.png.b64.part-*`, 40 KB each) that Jarvis pushes himself.

@@ -133,6 +133,36 @@ This part is **not done yet**, and only Murtaza can do it — it needs his own f
 
 Until step 2 is done, the update code is installed and ready but switched off by itself (`Updates.isEnabled` is false with no update URL), so the app behaves exactly as before and every change still ships as a new APK.
 
+## Wabi-inspired splash + onboarding (new)
+
+The splash screen and login are a Wabi-style experience, built with
+React Native Skia + Reanimated + Gesture Handler (Expo SDK 58):
+
+- Peach-and-cream canvas, large Playfair Display serif headline
+  ("A new era of private chat is here."), "Made by Murtaza" footer.
+- A **liquid-glass bubble** that genuinely refracts the headline and
+  bubbles behind it — a Skia `RuntimeEffect` fragment shader
+  (`src/wabi.tsx`, `GLASS_SHADER`) sampling the backdrop with a spherical
+  lens model and chromatic aberration. It is real distortion, not a blur.
+  If the shader ever fails to compile on a device, the bubble falls back
+  to plain frosted glass — that is NOT liquid glass and must be fixed.
+- Five floating glossy bubbles that drift slowly and can be dragged with
+  a finger (they spring home on release); the hero bubble chases the
+  finger with spring physics.
+- **Swipe up** (or tap) to enter: the login card rises with the finger
+  and springs into place. Returning users with a saved session skip the
+  swipe and enter automatically after the intro.
+- Only the splash + login changed. Chats, messages, settings, crypto
+  (`crypto.ts`), the data layer (`store.ts`) and Supabase are untouched,
+  and the sign-in / create-account behaviour is exactly the same.
+
+Because Skia, Reanimated and Gesture Handler are **native** libraries,
+this change cannot arrive over the air — it needs a fresh APK install.
+The GitHub workflow builds it automatically on push; the first build
+after these libraries are added also compiles their C++ (Skia,
+Reanimated, Worklets) with the NDK, which Android Gradle Plugin
+downloads automatically, so that build takes longer than usual.
+
 ## Honest limits — read before sharing the APK
 
 - **Android only.** iPhone users **in India cannot install an app downloaded from a website** — Apple only allows that in the EU (and alternative marketplaces in the EU, Japan and Brazil). iPhone users need the App Store or TestFlight, which needs a $99/year Apple Developer account. There is no free way around that from this project.
@@ -164,7 +194,10 @@ chat-spark-android/
     ├── supabase.ts             # Supabase client — null when not configured
     ├── store.ts                # Data layer: local (AsyncStorage) + Supabase, one API
     ├── ui.tsx                  # Avatar, buttons, fields, formatting helpers
-    └── screens.tsx             # Splash, Auth, Key setup, Chats, Chat, New chat, Settings
+    ├── screens.tsx             # Key setup, Chats, Chat, New chat, Settings (+ thin Splash/Auth wrappers)
+    ├── wabi.tsx                # Wabi splash + onboarding: Skia liquid-glass shader, bubbles, swipe-up
+    ├── auth-form.tsx           # Sign-in / create-account form (same behaviour, restyled card)
+    └── anim.tsx                # Shared Animated-API helpers (fades, springs, wave background)
 ```
 
 ## What still needs Murtaza

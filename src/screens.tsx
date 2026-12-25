@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
   FlatList,
   Modal,
   ScrollView,
@@ -10,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { FadeIn, PopIn, PressScale, Pulse, SlideIn, TypingDots } from './anim';
 import { COLORS, FOOTER, MAX_MESSAGE_CHARS, TAGLINE } from './theme';
 import type { ChatData, ConversationSummary, PublicUser } from './types';
 import type { Identity } from './crypto';
@@ -47,12 +49,23 @@ function Header({ title, onBack, right }: { title: string; onBack?: () => void; 
 export function SplashScreen() {
   return (
     <View style={styles.splash}>
-      <View style={styles.logo}>
-        <Text style={styles.logoText}>⚡</Text>
-      </View>
-      <Text style={styles.brand}>CHAT SPARK</Text>
-      <Text style={styles.tagline}>{TAGLINE}</Text>
-      <Text style={styles.footer}>{FOOTER}</Text>
+      <PopIn from={0.8} duration={320}>
+        <View style={styles.logo}>
+          <Text style={styles.logoText}>⚡</Text>
+        </View>
+      </PopIn>
+      <FadeIn delay={120} y={14} duration={300}>
+        <Text style={styles.brand}>CHAT SPARK</Text>
+      </FadeIn>
+      <FadeIn delay={280} y={10} duration={300}>
+        <Text style={styles.tagline}>{TAGLINE}</Text>
+      </FadeIn>
+      {/* Signature footer: fades in last, then gently pulses — never distracting. */}
+      <FadeIn delay={480} y={8} duration={320}>
+        <Pulse>
+          <Text style={styles.footer}>{FOOTER}</Text>
+        </Pulse>
+      </FadeIn>
     </View>
   );
 }
@@ -64,6 +77,24 @@ export function AuthScreen({ onAuthed }: { onAuthed: (s: Session, user: PublicUs
   const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Whole-screen fade used on a successful submit, before moving on.
+  const screenOpacity = useRef(new Animated.Value(1)).current;
+  // Sliding tab indicator: its X is half the tabs row width.
+  const [tabsWidth, setTabsWidth] = useState(0);
+  const tabX = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(tabX, {
+      toValue: mode === 'login' ? 0 : Math.max(0, (tabsWidth - 8) / 2),
+      duration: 240,
+      useNativeDriver: true,
+    }).start();
+  }, [mode, tabsWidth, tabX]);
+
+  function fadeThenAuthed(s: Session, user: PublicUser, ident: Identity | null, needsKeySetup: boolean) {
+    Animated.timing(screenOpacity, { toValue: 0, duration: 250, useNativeDriver: true }).start(() =>
+      onAuthed(s, user, ident, needsKeySetup),
+    );
+  }
 
   async function submit() {
     const clean = username.trim().toLowerCase().replace(/^@/, '');
@@ -87,7 +118,7 @@ export function AuthScreen({ onAuthed }: { onAuthed: (s: Session, user: PublicUs
         try {
           const { token, user } = await store.register(clean, password, displayName.trim(), identity.publicKeyJwk);
           await store.saveSession({ username: clean, token });
-          onAuthed({ username: clean, token }, user, identity, false);
+          fadeThenAuthed({ username: clean, token }, user, identity, false);
         } catch (err) {
           const { deleteIdentity } = await import('./crypto');
           await deleteIdentity(clean);
@@ -99,7 +130,7 @@ export function AuthScreen({ onAuthed }: { onAuthed: (s: Session, user: PublicUs
         const { loadIdentity } = await import('./crypto');
         const identity = await loadIdentity(clean);
         const matches = identity !== null && identity.publicKeyJwk === user.publicKeyJwk;
-        onAuthed({ username: clean, token }, user, matches ? identity : null, !matches);
+        fadeThenAuthed({ username: clean, token }, user, matches ? identity : null, !matches);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
@@ -109,42 +140,69 @@ export function AuthScreen({ onAuthed }: { onAuthed: (s: Session, user: PublicUs
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.authWrap} keyboardShouldPersistTaps="handled">
-      <View style={styles.logo}>
-        <Text style={styles.logoText}>⚡</Text>
-      </View>
-      <Text style={styles.brandSmall}>CHAT SPARK</Text>
-      <Text style={styles.tagline}>{TAGLINE}</Text>
-      <Text style={styles.modeNote}>
-        {store.mode === 'supabase' ? '● Supabase mode — real messaging between phones' : '● Local mode — accounts and messages stay on this phone'}
-      </Text>
+    <Animated.View style={{ flex: 1, opacity: screenOpacity }}>
+      <ScrollView contentContainerStyle={styles.authWrap} keyboardShouldPersistTaps="handled">
+        <FadeIn delay={0} y={12}>
+          <View style={styles.logo}>
+            <Text style={styles.logoText}>⚡</Text>
+          </View>
+        </FadeIn>
+        <FadeIn delay={100} y={12}>
+          <Text style={styles.brandSmall}>CHAT SPARK</Text>
+        </FadeIn>
+        <FadeIn delay={200} y={8}>
+          <Text style={styles.tagline}>{TAGLINE}</Text>
+        </FadeIn>
+        <FadeIn delay={260} y={8}>
+          <Text style={styles.modeNote}>
+            {store.mode === 'supabase' ? '● Supabase mode — real messaging between phones' : '● Local mode — accounts and messages stay on this phone'}
+          </Text>
+        </FadeIn>
 
-      <View style={styles.tabs}>
-        {(['login', 'register'] as const).map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            onPress={() => {
-              setMode(tab);
-              setError('');
-            }}
-            style={[styles.tab, mode === tab && styles.tabActive]}>
-            <Text style={[styles.tabText, mode === tab && styles.tabTextActive]}>{tab === 'login' ? 'Sign in' : 'Create account'}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+        <FadeIn delay={320} y={8}>
+          <View style={styles.tabs} onLayout={(e) => setTabsWidth(e.nativeEvent.layout.width)}>
+            {(['login', 'register'] as const).map((tab) => (
+              <TouchableOpacity
+                key={tab}
+                onPress={() => {
+                  setMode(tab);
+                  setError('');
+                }}
+                style={[styles.tab, mode === tab && styles.tabActive]}>
+                <Text style={[styles.tabText, mode === tab && styles.tabTextActive]}>{tab === 'login' ? 'Sign in' : 'Create account'}</Text>
+              </TouchableOpacity>
+            ))}
+            {/* Sliding blue underline that follows the active tab. */}
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.tabIndicator, { width: Math.max(0, (tabsWidth - 8) / 2), transform: [{ translateX: tabX }] }]}
+            />
+          </View>
+        </FadeIn>
 
-      <Field label="Username" value={username} onChangeText={setUsername} placeholder="e.g. murtaza" />
-      {mode === 'register' ? (
-        <Field label="Display name (optional)" value={displayName} onChangeText={setDisplayName} placeholder="How people see you" autoCapitalize="words" />
-      ) : null}
-      <Field label="Password" value={password} onChangeText={setPassword} placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'} secureTextEntry />
-      <ErrorText message={error} />
-      <PrimaryButton label={busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'} onPress={submit} disabled={busy} />
-      <Text style={styles.lockNote}>
-        🔒 No email or phone number needed. Messages are end-to-end encrypted on your device — the server only stores ciphertext it cannot read.
-      </Text>
-      <Text style={styles.footer}>{FOOTER}</Text>
-    </ScrollView>
+        <FadeIn key={`username-${mode}`} delay={0} y={10}>
+          <Field label="Username" value={username} onChangeText={setUsername} placeholder="e.g. murtaza" />
+        </FadeIn>
+        {mode === 'register' ? (
+          <FadeIn key="displayname" delay={80} y={10}>
+            <Field label="Display name (optional)" value={displayName} onChangeText={setDisplayName} placeholder="How people see you" autoCapitalize="words" />
+          </FadeIn>
+        ) : null}
+        <FadeIn key={`password-${mode}`} delay={mode === 'register' ? 160 : 80} y={10}>
+          <Field label="Password" value={password} onChangeText={setPassword} placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'} secureTextEntry />
+        </FadeIn>
+        <FadeIn key={error || 'no-error'} delay={0} y={6} duration={200}>
+          <ErrorText message={error} />
+        </FadeIn>
+        <PrimaryButton label={busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'} onPress={submit} disabled={busy} />
+        <Text style={styles.lockNote}>
+          🔒 No email or phone number needed. Messages are end-to-end encrypted on your device — the server only stores ciphertext it cannot read.
+        </Text>
+        <FadeIn delay={420} y={8}>
+          <Text style={styles.footer}>{FOOTER}</Text>
+        </FadeIn>
+      </ScrollView>
+    </Animated.View>
   );
 }
 
@@ -200,6 +258,12 @@ export function ChatsScreen({
   const [convs, setConvs] = useState<ConversationSummary[]>([]);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  // Search focus glow (blue border overlay, opacity only).
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchGlow = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(searchGlow, { toValue: searchFocused ? 1 : 0, duration: 220, useNativeDriver: true }).start();
+  }, [searchFocused, searchGlow]);
 
   async function load() {
     try {
@@ -268,15 +332,20 @@ export function ChatsScreen({
           </TouchableOpacity>
         </View>
       </View>
-      <TextInput
-        style={styles.search}
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Search chats"
-        placeholderTextColor={COLORS.dim}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
+      <View style={styles.searchWrap}>
+        <TextInput
+          style={styles.search}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search chats"
+          placeholderTextColor={COLORS.dim}
+          autoCapitalize="none"
+          autoCorrect={false}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
+        />
+        <Animated.View pointerEvents="none" style={[styles.searchGlow, { opacity: searchGlow }]} />
+      </View>
       {loading ? (
         <Text style={styles.empty}>Loading chats…</Text>
       ) : filtered.length === 0 ? (
@@ -291,40 +360,44 @@ export function ChatsScreen({
         <FlatList
           data={filtered}
           keyExtractor={(c) => c.id}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.row} onPress={() => onOpenChat(item.id)}>
-              <Avatar user={item.other} size={52} showPresence />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <View style={styles.rowTop}>
-                  <Text style={styles.rowName} numberOfLines={1}>
-                    {displayNameOf(item.other)}
-                  </Text>
-                  <Text style={[styles.rowTime, item.unreadCount > 0 && { color: COLORS.accent, fontWeight: '700' }]}>
-                    {item.lastMessage ? fmtListTime(item.lastMessage.createdAt) : ''}
+          renderItem={({ item, index }) => (
+            <FadeIn delay={Math.min(index, 5) * 60} y={10} duration={260}>
+              <PressScale style={styles.row} onPress={() => onOpenChat(item.id)}>
+                <Avatar user={item.other} size={52} showPresence />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={styles.rowTop}>
+                    <Text style={styles.rowName} numberOfLines={1}>
+                      {displayNameOf(item.other)}
+                    </Text>
+                    <Text style={[styles.rowTime, item.unreadCount > 0 && { color: COLORS.accent, fontWeight: '700' }]}>
+                      {item.lastMessage ? fmtListTime(item.lastMessage.createdAt) : ''}
+                    </Text>
+                  </View>
+                  <View style={styles.rowBottom}>
+                    <Text style={[styles.rowPreview, item.typing && { color: COLORS.accent }]} numberOfLines={1}>
+                      {item.lastMessage?.mine && !item.typing ? (item.lastMessage.readAt ? '✓✓ ' : item.lastMessage.deliveredAt ? '✓✓ ' : '✓ ') : ''}
+                      {previewText(item)}
+                    </Text>
+                    {item.unreadCount > 0 ? (
+                      <View style={styles.badge}>
+                        <Text style={styles.badgeText}>{item.unreadCount > 99 ? '99+' : String(item.unreadCount)}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={styles.rowMeta}>
+                    {item.disappearingSeconds ? `⏱ ${disappearingLabel(item.disappearingSeconds)}  ` : ''}
+                    {item.muted ? '🔕 Muted' : ''}
+                    {item.blockedByMe ? '  🚫 Blocked' : ''}
                   </Text>
                 </View>
-                <View style={styles.rowBottom}>
-                  <Text style={[styles.rowPreview, item.typing && { color: COLORS.accent }]} numberOfLines={1}>
-                    {item.lastMessage?.mine && !item.typing ? (item.lastMessage.readAt ? '✓✓ ' : item.lastMessage.deliveredAt ? '✓✓ ' : '✓ ') : ''}
-                    {previewText(item)}
-                  </Text>
-                  {item.unreadCount > 0 ? (
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{item.unreadCount > 99 ? '99+' : String(item.unreadCount)}</Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={styles.rowMeta}>
-                  {item.disappearingSeconds ? `⏱ ${disappearingLabel(item.disappearingSeconds)}  ` : ''}
-                  {item.muted ? '🔕 Muted' : ''}
-                  {item.blockedByMe ? '  🚫 Blocked' : ''}
-                </Text>
-              </View>
-            </TouchableOpacity>
+              </PressScale>
+            </FadeIn>
           )}
         />
       )}
-      <Text style={styles.footerCenter}>{FOOTER}</Text>
+      <FadeIn delay={360} y={6}>
+        <Text style={styles.footerCenter}>{FOOTER}</Text>
+      </FadeIn>
     </View>
   );
 }
@@ -550,7 +623,10 @@ export function ChatScreen({
         renderItem={({ item: m }) => {
           const text = plain[m.id];
           return (
-            <View style={[styles.bubbleRow, m.mine ? { justifyContent: 'flex-end' } : { justifyContent: 'flex-start' }]}>
+            <SlideIn
+              from={m.mine ? 24 : -24}
+              duration={260}
+              style={[styles.bubbleRow, m.mine ? { justifyContent: 'flex-end' } : { justifyContent: 'flex-start' }]}>
               <View style={[styles.bubble, m.mine ? styles.bubbleMine : styles.bubbleOther]}>
                 {m.deleted ? (
                   <Text style={[styles.bubbleText, { fontStyle: 'italic', opacity: 0.7 }]}>This message was deleted</Text>
@@ -585,7 +661,7 @@ export function ChatScreen({
                   </TouchableOpacity>
                 ) : null}
               </View>
-            </View>
+            </SlideIn>
           );
         }}
         ListEmptyComponent={<Text style={styles.empty}>No messages yet. Say hello to {displayNameOf(other)}.</Text>}
@@ -593,7 +669,7 @@ export function ChatScreen({
           chat.typing ? (
             <View style={[styles.bubbleRow, { justifyContent: 'flex-start' }]}>
               <View style={[styles.bubble, styles.bubbleOther]}>
-                <Text style={styles.bubbleText}>● ● ●</Text>
+                <TypingDots />
               </View>
             </View>
           ) : (
@@ -733,7 +809,7 @@ export function NewChatScreen({
     <View style={styles.screen}>
       <Header title="New chat" onBack={onClose} />
       <TextInput
-        style={[styles.search, { marginTop: 12 }]}
+        style={[styles.search, { marginTop: 12, marginHorizontal: 16 }]}
         value={query}
         onChangeText={search}
         placeholder="Search by username"
@@ -862,7 +938,9 @@ export function SettingsScreen({
       </Text>
 
       <SecondaryButton label="Sign out" onPress={onLogout} />
-      <Text style={styles.footerCenter}>{FOOTER}</Text>
+      <FadeIn delay={300} y={6}>
+        <Text style={styles.footerCenter}>{FOOTER}</Text>
+      </FadeIn>
     </ScrollView>
   );
 }
@@ -883,6 +961,7 @@ const styles = StyleSheet.create({
   modeNote: { color: COLORS.accent, fontSize: 13, marginTop: 12 },
   tabs: { flexDirection: 'row', backgroundColor: COLORS.surface, borderRadius: 12, padding: 4, marginTop: 28, marginBottom: 18 },
   tab: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
+  tabIndicator: { position: 'absolute', left: 4, bottom: 4, height: 3, backgroundColor: COLORS.accent, borderRadius: 2 },
   tabActive: { backgroundColor: COLORS.surface2 },
   tabText: { color: COLORS.dim, fontSize: 15 },
   tabTextActive: { color: COLORS.text, fontWeight: '600' },
@@ -900,7 +979,9 @@ const styles = StyleSheet.create({
   chatsSub: { color: COLORS.dim, fontSize: 12, marginTop: 2 },
   iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.surface, alignItems: 'center', justifyContent: 'center' },
   iconBtnText: { color: COLORS.text, fontSize: 18 },
-  search: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, color: COLORS.text, fontSize: 15, marginHorizontal: 16, marginBottom: 8 },
+  search: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, color: COLORS.text, fontSize: 15 },
+  searchWrap: { marginHorizontal: 16, marginBottom: 8 },
+  searchGlow: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 1.5, borderColor: COLORS.accent, borderRadius: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   rowName: { color: COLORS.text, fontSize: 16, fontWeight: '600' },

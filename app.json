@@ -16,6 +16,12 @@
     },
     "name": "Chat Spark",
     "orientation": "portrait",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "checkAutomatically": "ON_LOAD"
+    },
     "plugins": [
       "expo-secure-store"
     ],

@@ -105,3 +105,39 @@ export const DURATIONS = {
 export const TAGLINE = 'Private conversations. No unnecessary noise.';
 export const FOOTER = 'Made by Murtaza';
 export const MAX_MESSAGE_CHARS = 4000;
+
+/**
+ * Wabi-inspired onboarding palette — peach and cream, warm espresso ink.
+ * Used ONLY by the splash / login onboarding scene (src/wabi.tsx).
+ * The rest of the app keeps the premium light theme above.
+ */
+export const WABI = {
+  // Canvas background: warm peach at the top melting into cream.
+  bgTop: '#FDEFE6',
+  bgMid: '#FBE4D6',
+  bgBottom: '#FDF6EE',
+  // Soft warm wash blobs behind the headline.
+  washRose: '#FBD9CE',
+  washApricot: '#FBD9A8',
+  // Editorial ink — deep espresso, never pure black.
+  ink: '#3A2A20',
+  inkSoft: '#7A5C4A',
+  inkFaint: '#A08A78',
+  // The login card: warm paper white.
+  card: '#FFFDF9',
+  cardBorder: '#F3E2D3',
+  // Floating bubble colours (glossy, Wabi-style).
+  bubbleRose: '#F6A8B8',
+  bubbleSky: '#A8D8EA',
+  bubbleLilac: '#C9B8F0',
+  bubbleMint: '#B8E6C8',
+  bubbleAmber: '#FBD9A0',
+} as const;
+
+/** Playfair Display (loaded with expo-font). Falls back to system serif. */
+export const FONTS = {
+  serif: 'PlayfairDisplay_700Bold',
+  serifBlack: 'PlayfairDisplay_900Black',
+  serifRegular: 'PlayfairDisplay_400Regular',
+  serifItalic: 'PlayfairDisplay_400Regular_Italic',
+} as const;

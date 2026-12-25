@@ -1050,8 +1050,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 10,
     // Solid background and room at the bottom, so the input and the
-    // send button are never half-hidden behind the Android navigation bar.
-    paddingBottom: 22,
+    // send button sit clearly ABOVE the phone's own back / home /
+    // recent-apps buttons (about 48px tall) instead of mixing with them.
+    paddingBottom: 56,
     backgroundColor: COLORS.bg,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,

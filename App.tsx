@@ -106,7 +106,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <ScreenFade key={screenKey}>
       {screen.name === 'splash' ? <SplashScreen /> : null}
       {screen.name === 'auth' ? <AuthScreen onAuthed={handleAuthed} /> : null}

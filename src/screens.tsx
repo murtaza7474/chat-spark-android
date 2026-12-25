@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { FadeIn, PopIn, PressScale, Pulse, SlideIn, TypingDots } from './anim';
+import { FadeIn, PopIn, PressScale, Pulse, SlideIn, SpringIn, TypingDots, WaveBackground } from './anim';
 import { COLORS, FOOTER, MAX_MESSAGE_CHARS, TAGLINE } from './theme';
 import type { ChatData, ConversationSummary, PublicUser } from './types';
 import type { Identity } from './crypto';
@@ -49,19 +49,20 @@ function Header({ title, onBack, right }: { title: string; onBack?: () => void; 
 export function SplashScreen() {
   return (
     <View style={styles.splash}>
-      <PopIn from={0.8} duration={320}>
+      <WaveBackground />
+      <PopIn from={0.6} duration={520}>
         <View style={styles.logo}>
           <Text style={styles.logoText}>⚡</Text>
         </View>
       </PopIn>
-      <FadeIn delay={120} y={14} duration={300}>
+      <FadeIn delay={220} y={18} duration={480}>
         <Text style={styles.brand}>CHAT SPARK</Text>
       </FadeIn>
-      <FadeIn delay={280} y={10} duration={300}>
+      <FadeIn delay={460} y={12} duration={480}>
         <Text style={styles.tagline}>{TAGLINE}</Text>
       </FadeIn>
       {/* Signature footer: fades in last, then gently pulses — never distracting. */}
-      <FadeIn delay={480} y={8} duration={320}>
+      <FadeIn delay={720} y={10} duration={480}>
         <Pulse>
           <Text style={styles.footer}>{FOOTER}</Text>
         </Pulse>
@@ -139,69 +140,77 @@ export function AuthScreen({ onAuthed }: { onAuthed: (s: Session, user: PublicUs
     }
   }
 
+  // Duet-reel login: waves flowing behind, logo in the middle, then the
+  // card slides up from the bottom with a spring. Switching between
+  // Sign in and Create account slides the card's contents across,
+  // like the reel's "Welcome Back" <-> "Create Something New".
   return (
     <Animated.View style={{ flex: 1, opacity: screenOpacity }}>
-      <ScrollView contentContainerStyle={styles.authWrap} keyboardShouldPersistTaps="handled">
-        <FadeIn delay={0} y={12}>
-          <View style={styles.logo}>
-            <Text style={styles.logoText}>⚡</Text>
-          </View>
-        </FadeIn>
-        <FadeIn delay={100} y={12}>
-          <Text style={styles.brandSmall}>CHAT SPARK</Text>
-        </FadeIn>
-        <FadeIn delay={200} y={8}>
-          <Text style={styles.tagline}>{TAGLINE}</Text>
-        </FadeIn>
-        <FadeIn delay={260} y={8}>
-          <Text style={styles.modeNote}>
-            {store.mode === 'supabase' ? '● Supabase mode — real messaging between phones' : '● Local mode — accounts and messages stay on this phone'}
-          </Text>
-        </FadeIn>
+      <View style={{ flex: 1 }}>
+        <WaveBackground />
+        <View style={styles.authHero}>
+          <SpringIn delay={0} y={20}>
+            <View style={styles.logo}>
+              <Text style={styles.logoText}>⚡</Text>
+            </View>
+          </SpringIn>
+          <SpringIn delay={140} y={16}>
+            <Text style={styles.brandSmall}>CHAT SPARK</Text>
+          </SpringIn>
+          <SpringIn delay={260} y={12}>
+            <Text style={styles.tagline}>{TAGLINE}</Text>
+          </SpringIn>
+          <SpringIn delay={360} y={10}>
+            <Text style={styles.modeNote}>
+              {store.mode === 'supabase' ? '● Supabase mode — real messaging between phones' : '● Local mode — accounts and messages stay on this phone'}
+            </Text>
+          </SpringIn>
+        </View>
 
-        <FadeIn delay={320} y={8}>
-          <View style={styles.tabs} onLayout={(e) => setTabsWidth(e.nativeEvent.layout.width)}>
-            {(['login', 'register'] as const).map((tab) => (
-              <TouchableOpacity
-                key={tab}
-                onPress={() => {
-                  setMode(tab);
-                  setError('');
-                }}
-                style={[styles.tab, mode === tab && styles.tabActive]}>
-                <Text style={[styles.tabText, mode === tab && styles.tabTextActive]}>{tab === 'login' ? 'Sign in' : 'Create account'}</Text>
-              </TouchableOpacity>
-            ))}
-            {/* Sliding blue underline that follows the active tab. */}
-            <Animated.View
-              pointerEvents="none"
-              style={[styles.tabIndicator, { width: Math.max(0, (tabsWidth - 8) / 2), transform: [{ translateX: tabX }] }]}
-            />
-          </View>
-        </FadeIn>
+        <SpringIn delay={220} y={110} style={styles.authCardWrap}>
+          <ScrollView contentContainerStyle={styles.authCard} keyboardShouldPersistTaps="handled">
+            <SlideIn key={`heading-${mode}`} from={mode === 'login' ? 24 : -24} duration={340}>
+              <Text style={styles.authHeading}>{mode === 'login' ? 'Welcome Back' : 'Create Something New'}</Text>
+              <Text style={styles.authSub}>
+                {mode === 'login' ? 'Pick up right where you left off.' : 'Your username is all you need.'}
+              </Text>
+            </SlideIn>
 
-        <FadeIn key={`username-${mode}`} delay={0} y={10}>
-          <Field label="Username" value={username} onChangeText={setUsername} placeholder="e.g. murtaza" />
-        </FadeIn>
-        {mode === 'register' ? (
-          <FadeIn key="displayname" delay={80} y={10}>
-            <Field label="Display name (optional)" value={displayName} onChangeText={setDisplayName} placeholder="How people see you" autoCapitalize="words" />
-          </FadeIn>
-        ) : null}
-        <FadeIn key={`password-${mode}`} delay={mode === 'register' ? 160 : 80} y={10}>
-          <Field label="Password" value={password} onChangeText={setPassword} placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'} secureTextEntry />
-        </FadeIn>
-        <FadeIn key={error || 'no-error'} delay={0} y={6} duration={200}>
-          <ErrorText message={error} />
-        </FadeIn>
-        <PrimaryButton label={busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'} onPress={submit} disabled={busy} />
-        <Text style={styles.lockNote}>
-          🔒 No email or phone number needed. Messages are end-to-end encrypted on your device — the server only stores ciphertext it cannot read.
-        </Text>
-        <FadeIn delay={420} y={8}>
-          <Text style={styles.footer}>{FOOTER}</Text>
-        </FadeIn>
-      </ScrollView>
+            <SpringIn key={`username-${mode}`} delay={80} y={20}>
+              <Field label="Username" value={username} onChangeText={setUsername} placeholder="e.g. murtaza" />
+            </SpringIn>
+            {mode === 'register' ? (
+              <SpringIn key="displayname" delay={160} y={20}>
+                <Field label="Display name (optional)" value={displayName} onChangeText={setDisplayName} placeholder="How people see you" autoCapitalize="words" />
+              </SpringIn>
+            ) : null}
+            <SpringIn key={`password-${mode}`} delay={mode === 'register' ? 240 : 160} y={20}>
+              <Field label="Password" value={password} onChangeText={setPassword} placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'} secureTextEntry />
+            </SpringIn>
+            <FadeIn key={error || 'no-error'} delay={0} y={6} duration={200}>
+              <ErrorText message={error} />
+            </FadeIn>
+            <SpringIn delay={mode === 'register' ? 320 : 240} y={16}>
+              <PrimaryButton label={busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'} onPress={submit} disabled={busy} />
+            </SpringIn>
+            <TouchableOpacity
+              onPress={() => {
+                setMode(mode === 'login' ? 'register' : 'login');
+                setError('');
+              }}
+              style={styles.authSwitch}>
+              <Text style={styles.authSwitchText}>
+                {mode === 'login' ? 'New here? ' : 'Already have an account? '}
+                <Text style={styles.authSwitchLink}>{mode === 'login' ? 'Create account' : 'Sign in'}</Text>
+              </Text>
+            </TouchableOpacity>
+            <Text style={styles.lockNote}>
+              🔒 No email or phone number needed. Messages are end-to-end encrypted on your device — the server only stores ciphertext it cannot read.
+            </Text>
+            <Text style={styles.footer}>{FOOTER}</Text>
+          </ScrollView>
+        </SpringIn>
+      </View>
     </Animated.View>
   );
 }
@@ -958,6 +967,27 @@ const styles = StyleSheet.create({
   footer: { color: COLORS.dim, fontSize: 13, marginTop: 24, textAlign: 'center' },
   footerCenter: { color: COLORS.dim, fontSize: 12, textAlign: 'center', paddingVertical: 10 },
   authWrap: { flexGrow: 1, backgroundColor: COLORS.bg, padding: 24, justifyContent: 'center' },
+  // Duet-reel login: hero (waves + logo) on top, card sliding up below.
+  authHero: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, paddingBottom: 12 },
+  authCardWrap: { flex: 1 },
+  authCard: {
+    flexGrow: 1,
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
+    paddingTop: 28,
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -6 },
+    elevation: 8,
+  },
+  authHeading: { color: COLORS.text, fontSize: 26, fontWeight: '800' },
+  authSub: { color: COLORS.dim, fontSize: 14, marginTop: 6, marginBottom: 20 },
+  authSwitch: { alignItems: 'center', marginTop: 16 },
+  authSwitchText: { color: COLORS.dim, fontSize: 14 },
+  authSwitchLink: { color: COLORS.accent, fontWeight: '700' },
   modeNote: { color: COLORS.accent, fontSize: 13, marginTop: 12 },
   tabs: { flexDirection: 'row', backgroundColor: COLORS.surface, borderRadius: 12, padding: 4, marginTop: 28, marginBottom: 18 },
   tab: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },

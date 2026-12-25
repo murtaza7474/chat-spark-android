@@ -11,8 +11,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { FadeIn, PopIn, PressScale, Pulse, SlideIn, SpringIn, TypingDots, WaveBackground } from './anim';
-import { COLORS, DURATIONS, FOOTER, MAX_MESSAGE_CHARS, RADII, SHADOWS, TAGLINE } from './theme';
+import { FadeIn, PressScale, SlideIn, SpringIn, TypingDots } from './anim';
+import { COLORS, DURATIONS, FOOTER, MAX_MESSAGE_CHARS, RADII, SHADOWS } from './theme';
+import { OnboardingFlow } from './wabi';
 import type { ChatData, ConversationSummary, PublicUser } from './types';
 import type { Identity } from './crypto';
 import { createIdentity, decryptCopy, safetyNumber } from './crypto';
@@ -45,168 +46,31 @@ function Header({ title, onBack, right }: { title: string; onBack?: () => void; 
 }
 
 // ---------- splash / auth ----------
+// The splash + login experience is the Wabi-inspired onboarding scene
+// (src/wabi.tsx): peach canvas, liquid-glass bubble, swipe-up into the
+// login card. These two exports stay so existing imports keep working;
+// App.tsx renders <OnboardingFlow> directly so the canvas survives the
+// splash -> auth switch without remounting (the bubbles keep drifting
+// and the card simply springs up).
 
-export function SplashScreen() {
-  // Brand intro, 700–1000ms: logo pops in over 900ms, brand and tagline
-  // follow, footer pulses in last. App.tsx holds this screen for 1.5s
-  // so the whole entrance is actually seen.
-  return (
-    <View style={styles.splash}>
-      <WaveBackground />
-      <PopIn from={0.6} duration={DURATIONS.splash}>
-        <View style={styles.logo}>
-          <Text style={styles.logoText}>⚡</Text>
-        </View>
-      </PopIn>
-      <FadeIn delay={220} y={20} duration={700}>
-        <Text style={styles.brand}>CHAT SPARK</Text>
-      </FadeIn>
-      <FadeIn delay={480} y={14} duration={650}>
-        <Text style={styles.tagline}>{TAGLINE}</Text>
-      </FadeIn>
-      {/* Signature footer: fades in last, then gently pulses — never distracting. */}
-      <FadeIn delay={780} y={10} duration={600}>
-        <Pulse>
-          <Text style={styles.footer}>{FOOTER}</Text>
-        </Pulse>
-      </FadeIn>
-    </View>
-  );
+export function SplashScreen({
+  onEnter,
+  onAuthed,
+  ready,
+  autoAdvance,
+}: {
+  onEnter: () => void;
+  onAuthed: (s: Session, user: PublicUser, identity: Identity | null, needsKeySetup: boolean) => void;
+  ready: boolean;
+  autoAdvance: boolean;
+}) {
+  return <OnboardingFlow phase="splash" ready={ready} autoAdvance={autoAdvance} onEnter={onEnter} onAuthed={onAuthed} />;
 }
 
 export function AuthScreen({ onAuthed }: { onAuthed: (s: Session, user: PublicUser, identity: Identity | null, needsKeySetup: boolean) => void }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  // Whole-screen fade used on a successful submit, before moving on.
-  const screenOpacity = useState(() => new Animated.Value(1))[0];
-
-  function fadeThenAuthed(s: Session, user: PublicUser, ident: Identity | null, needsKeySetup: boolean) {
-    Animated.timing(screenOpacity, { toValue: 0, duration: DURATIONS.modal, useNativeDriver: true }).start(() =>
-      onAuthed(s, user, ident, needsKeySetup),
-    );
-  }
-
-  async function submit() {
-    const clean = username.trim().toLowerCase().replace(/^@/, '');
-    if (!/^[a-z0-9_.]{3,24}$/.test(clean)) {
-      setError('Usernames are 3–24 characters: letters, numbers, dots and underscores.');
-      return;
-    }
-    if (mode === 'register' && password.length < 8) {
-      setError('Use a password of at least 8 characters.');
-      return;
-    }
-    if (!password) {
-      setError('Enter your password.');
-      return;
-    }
-    setError('');
-    setBusy(true);
-    try {
-      if (mode === 'register') {
-        const identity = await createIdentity(clean);
-        try {
-          const { token, user } = await store.register(clean, password, displayName.trim(), identity.publicKeyJwk);
-          await store.saveSession({ username: clean, token });
-          fadeThenAuthed({ username: clean, token }, user, identity, false);
-        } catch (err) {
-          const { deleteIdentity } = await import('./crypto');
-          await deleteIdentity(clean);
-          throw err;
-        }
-      } else {
-        const { token, user } = await store.login(clean, password);
-        await store.saveSession({ username: clean, token });
-        const { loadIdentity } = await import('./crypto');
-        const identity = await loadIdentity(clean);
-        const matches = identity !== null && identity.publicKeyJwk === user.publicKeyJwk;
-        fadeThenAuthed({ username: clean, token }, user, matches ? identity : null, !matches);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // Duet-reel login: waves flowing behind, logo in the middle, then the
-  // card slides up from the bottom with a spring. Switching between
-  // Sign in and Create account slides the card's contents across,
-  // like the reel's "Welcome Back" <-> "Create Something New".
-  return (
-    <Animated.View style={{ flex: 1, opacity: screenOpacity }}>
-      <View style={{ flex: 1 }}>
-        <WaveBackground />
-        <View style={styles.authHero}>
-          <SpringIn delay={0} y={20}>
-            <View style={styles.logo}>
-              <Text style={styles.logoText}>⚡</Text>
-            </View>
-          </SpringIn>
-          <SpringIn delay={140} y={16}>
-            <Text style={styles.brandSmall}>CHAT SPARK</Text>
-          </SpringIn>
-          <SpringIn delay={260} y={12}>
-            <Text style={styles.tagline}>{TAGLINE}</Text>
-          </SpringIn>
-          <SpringIn delay={360} y={10}>
-            <Text style={styles.modeNote}>
-              {store.mode === 'supabase' ? '● Supabase mode — real messaging between phones' : '● Local mode — accounts and messages stay on this phone'}
-            </Text>
-          </SpringIn>
-        </View>
-
-        <SpringIn delay={220} y={110} style={styles.authCardWrap}>
-          <ScrollView contentContainerStyle={styles.authCard} keyboardShouldPersistTaps="handled">
-            <SlideIn key={`heading-${mode}`} from={mode === 'login' ? 24 : -24} duration={340}>
-              <Text style={styles.authHeading}>{mode === 'login' ? 'Welcome Back' : 'Create Something New'}</Text>
-              <Text style={styles.authSub}>
-                {mode === 'login' ? 'Pick up right where you left off.' : 'Your username is all you need.'}
-              </Text>
-            </SlideIn>
-
-            <SpringIn key={`username-${mode}`} delay={80} y={20}>
-              <Field label="Username" value={username} onChangeText={setUsername} placeholder="e.g. murtaza" />
-            </SpringIn>
-            {mode === 'register' ? (
-              <SpringIn key="displayname" delay={160} y={20}>
-                <Field label="Display name (optional)" value={displayName} onChangeText={setDisplayName} placeholder="How people see you" autoCapitalize="words" />
-              </SpringIn>
-            ) : null}
-            <SpringIn key={`password-${mode}`} delay={mode === 'register' ? 240 : 160} y={20}>
-              <Field label="Password" value={password} onChangeText={setPassword} placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'} secureTextEntry />
-            </SpringIn>
-            <FadeIn key={error || 'no-error'} delay={0} y={6} duration={200}>
-              <ErrorText message={error} />
-            </FadeIn>
-            <SpringIn delay={mode === 'register' ? 320 : 240} y={16}>
-              <PrimaryButton label={busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'} onPress={submit} disabled={busy} />
-            </SpringIn>
-            <TouchableOpacity
-              onPress={() => {
-                setMode(mode === 'login' ? 'register' : 'login');
-                setError('');
-              }}
-              style={styles.authSwitch}>
-              <Text style={styles.authSwitchText}>
-                {mode === 'login' ? 'New here? ' : 'Already have an account? '}
-                <Text style={styles.authSwitchLink}>{mode === 'login' ? 'Create account' : 'Sign in'}</Text>
-              </Text>
-            </TouchableOpacity>
-            <Text style={styles.lockNote}>
-              🔒 No email or phone number needed. Messages are end-to-end encrypted on your device — the server only stores ciphertext it cannot read.
-            </Text>
-            <Text style={styles.footer}>{FOOTER}</Text>
-          </ScrollView>
-        </SpringIn>
-      </View>
-    </Animated.View>
-  );
+  return <OnboardingFlow phase="auth" ready autoAdvance={false} onEnter={() => undefined} onAuthed={onAuthed} />;
 }
+
 
 export function KeySetupScreen({ username, onDone, onSignOut }: { username: string; onDone: (identity: Identity, user: PublicUser) => void; onSignOut: () => void }) {
   const [busy, setBusy] = useState(false);

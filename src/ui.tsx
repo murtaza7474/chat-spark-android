@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS } from './theme';
+import { COLORS, DURATIONS, RADII, SHADOWS } from './theme';
+import { PopIn } from './anim';
 import type { PublicUser } from './types';
 
 export function displayNameOf(user: PublicUser): string {
@@ -59,7 +60,7 @@ export function Avatar({ user, size = 48, showPresence = false }: { user: Public
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: `hsl(${hue}, 75%, 45%)`,
+          backgroundColor: `hsl(${hue}, 65%, 52%)`,
           alignItems: 'center',
           justifyContent: 'center',
         }}>
@@ -76,7 +77,7 @@ export function Avatar({ user, size = 48, showPresence = false }: { user: Public
             borderRadius: 999,
             backgroundColor: COLORS.presence,
             borderWidth: 2,
-            borderColor: COLORS.bg,
+            borderColor: COLORS.surface,
           }}
         />
       ) : null}
@@ -84,15 +85,16 @@ export function Avatar({ user, size = 48, showPresence = false }: { user: Public
   );
 }
 
-/** Press feedback: the button scales down slightly while pressed. */
+/** Press feedback: the button scales down slightly while pressed.
+ *  150ms in, 180ms out — quick, but felt. */
 function usePressScale() {
-  const scale = useRef(new Animated.Value(1)).current;
+  const scale = useState(() => new Animated.Value(1))[0];
   const press = (to: number, duration: number) =>
     Animated.timing(scale, { toValue: to, duration, useNativeDriver: true }).start();
   return {
     scale,
-    onPressIn: () => press(0.96, 120),
-    onPressOut: () => press(1, 180),
+    onPressIn: () => press(0.96, DURATIONS.press),
+    onPressOut: () => press(1, DURATIONS.pressOut),
   };
 }
 
@@ -115,7 +117,7 @@ export function PrimaryButton({
         onPressIn={onPressIn}
         onPressOut={onPressOut}
         disabled={disabled}
-        style={[styles.primary, danger && { backgroundColor: COLORS.danger }, disabled && { opacity: 0.5 }]}>
+        style={[styles.primary, danger && { backgroundColor: COLORS.danger }, disabled && { opacity: 0.55 }]}>
         <Text style={styles.primaryText}>{label}</Text>
       </TouchableOpacity>
     </Animated.View>
@@ -148,23 +150,23 @@ export function Field({
   secureTextEntry?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
 }) {
-  // Focus glow: a blue border overlay fades in (opacity only, native driver)
+  // Focus transition: an accent border overlay fades in over 220ms
   // when the field is focused, and fades out on blur.
   const [focused, setFocused] = useState(false);
-  const glow = useRef(new Animated.Value(0)).current;
+  const glow = useState(() => new Animated.Value(0))[0];
   useEffect(() => {
-    Animated.timing(glow, { toValue: focused ? 1 : 0, duration: 220, useNativeDriver: true }).start();
+    Animated.timing(glow, { toValue: focused ? 1 : 0, duration: DURATIONS.icon, useNativeDriver: true }).start();
   }, [focused, glow]);
   return (
-    <View style={{ marginBottom: 12 }}>
+    <View style={{ marginBottom: 14 }}>
       <Text style={styles.label}>{label}</Text>
       <View>
         <TextInput
-          style={styles.input}
+          style={[styles.input, focused && { borderColor: COLORS.accent, backgroundColor: COLORS.surface }]}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={COLORS.dim}
+          placeholderTextColor="#94A3B8"
           secureTextEntry={secureTextEntry}
           autoCapitalize={autoCapitalize}
           autoCorrect={false}
@@ -177,31 +179,74 @@ export function Field({
   );
 }
 
+/** White card with a soft ambient shadow — the one card style for
+ *  settings groups, modals and info panels. */
+export function Card({ children, style }: { children: React.ReactNode; style?: object }) {
+  return <View style={[styles.card, style]}>{children}</View>;
+}
+
+/** Unread count badge. Pops in (300ms) so a new unread count is seen. */
+export function UnreadBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <PopIn from={0.5} duration={DURATIONS.message} style={styles.badge}>
+      <Text style={styles.badgeText}>{count > 99 ? '99+' : String(count)}</Text>
+    </PopIn>
+  );
+}
+
+/** Beautiful empty state: soft accent icon, title, body, optional action. */
+export function EmptyState({
+  icon,
+  title,
+  body,
+  action,
+}: {
+  icon: string;
+  title: string;
+  body: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <View style={styles.emptyState}>
+      <View style={styles.emptyIcon}>
+        <Text style={styles.emptyIconText}>{icon}</Text>
+      </View>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      <Text style={styles.emptyBody}>{body}</Text>
+      {action ?? null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   primary: {
     backgroundColor: COLORS.accent,
-    borderRadius: 12,
-    paddingVertical: 14,
+    borderRadius: RADII.button,
+    paddingVertical: 15,
     alignItems: 'center',
     marginTop: 8,
+    ...SHADOWS.fab,
   },
   primaryText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   secondary: {
     backgroundColor: COLORS.surface,
-    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.button,
     paddingVertical: 14,
     alignItems: 'center',
     marginTop: 10,
   },
   secondaryText: { color: COLORS.text, fontSize: 15, fontWeight: '600' },
-  label: { color: COLORS.dim, fontSize: 13, marginBottom: 6 },
+  label: { color: COLORS.text, fontSize: 13, fontWeight: '600', marginBottom: 7 },
   input: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.surface2,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    borderRadius: RADII.input,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
     color: COLORS.text,
     fontSize: 15,
   },
@@ -211,8 +256,39 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: COLORS.accent,
-    borderRadius: 12,
+    borderRadius: RADII.input,
   },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.card,
+    padding: 16,
+    ...SHADOWS.card,
+  },
+  badge: {
+    backgroundColor: COLORS.accent,
+    borderRadius: RADII.pill,
+    minWidth: 22,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 7,
+  },
+  badgeText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  emptyState: { alignItems: 'center', paddingHorizontal: 32, paddingVertical: 40 },
+  emptyIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: COLORS.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  emptyIconText: { fontSize: 30 },
+  emptyTitle: { color: COLORS.text, fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  emptyBody: { color: COLORS.dim, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8 },
 });

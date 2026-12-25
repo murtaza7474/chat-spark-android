@@ -1,21 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import * as Updates from 'expo-updates';
 import { COLORS } from './src/theme';
 import { ScreenFade } from './src/anim';
+import { OnboardingFlow } from './src/wabi';
 import type { PublicUser } from './src/types';
 import type { Identity } from './src/crypto';
 import { loadIdentity } from './src/crypto';
 import { store, type Session } from './src/store';
 import {
-  AuthScreen,
   ChatScreen,
   ChatsScreen,
   KeySetupScreen,
   NewChatScreen,
   SettingsScreen,
-  SplashScreen,
 } from './src/screens';
 
 type Screen =
@@ -125,13 +125,25 @@ export default function App() {
   // The key changes on every screen switch, so the new screen mounts fresh
   // and fades + slides in instead of cutting in instantly.
   const screenKey = screen.name === 'chat' ? `chat-${screen.conversationId}` : screen.name;
+  // Splash + login share ONE persistent <OnboardingFlow> so the Skia
+  // canvas (bubbles, glass, headline) never remounts between them: the
+  // swipe-up simply springs the login card up over the same live scene.
+  const showOnboarding = screen.name === 'splash' || screen.name === 'auth';
 
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <StatusBar style="dark" />
+      {showOnboarding ? (
+        <OnboardingFlow
+          phase={screen.name as 'splash' | 'auth'}
+          ready={pendingScreen !== null}
+          autoAdvance={pendingScreen !== null && pendingScreen.name !== 'auth'}
+          onEnter={() => setScreen(pendingScreen ?? { name: 'auth' })}
+          onAuthed={handleAuthed}
+        />
+      ) : (
       <ScreenFade key={screenKey}>
-      {screen.name === 'splash' ? <SplashScreen /> : null}
-      {screen.name === 'auth' ? <AuthScreen onAuthed={handleAuthed} /> : null}
       {screen.name === 'key-setup' && session && me ? (
         <KeySetupScreen
           username={session.username}
@@ -179,6 +191,8 @@ export default function App() {
         />
       ) : null}
       </ScreenFade>
+      )}
     </SafeAreaView>
+    </GestureHandlerRootView>
   );
 }

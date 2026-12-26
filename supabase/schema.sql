@@ -1,9 +1,9 @@
--- Chat Spark — Supabase schema (free tier)
+-- Sidel — Supabase schema (free tier)
 -- Run this once in Supabase Dashboard -> SQL Editor -> New query -> Paste -> Run.
 -- It is idempotent: safe to run again.
 --
 -- SECURITY NOTE: the policies below are PERMISSIVE (anon key can read /
--- write these tables). That is deliberate for a demo: Chat Spark accounts
+-- write these tables). That is deliberate for a demo: Sidel accounts
 -- are username + password, not Supabase Auth email accounts. Messages are
 -- end-to-end encrypted on-device, so Supabase only stores ciphertext, IV
 -- and ephemeral public keys — never plaintext. Metadata (who messaged

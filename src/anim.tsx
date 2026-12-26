@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS, DURATIONS } from './theme';
 
-// Shared animation system for Chat Spark.
+// Shared animation system for Sidel.
 // Built ONLY on React Native's built-in Animated API — no new dependency.
 // Opacity and transform only, so useNativeDriver: true everywhere here.
 //

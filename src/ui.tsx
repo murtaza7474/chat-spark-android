@@ -142,6 +142,7 @@ export function Field({
   placeholder,
   secureTextEntry = false,
   autoCapitalize = 'none',
+  onFocus,
 }: {
   label: string;
   value: string;
@@ -149,6 +150,9 @@ export function Field({
   placeholder: string;
   secureTextEntry?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  /** Called when the field gains focus (in addition to the glow) — the
+      caller uses it to scroll the field into view above the keyboard. */
+  onFocus?: () => void;
 }) {
   // Focus transition: an accent border overlay fades in over 220ms
   // when the field is focused, and fades out on blur.
@@ -170,7 +174,10 @@ export function Field({
           secureTextEntry={secureTextEntry}
           autoCapitalize={autoCapitalize}
           autoCorrect={false}
-          onFocus={() => setFocused(true)}
+          onFocus={() => {
+            setFocused(true);
+            onFocus?.();
+          }}
           onBlur={() => setFocused(false)}
         />
         <Animated.View pointerEvents="none" style={[styles.inputGlow, { opacity: glow }]} />

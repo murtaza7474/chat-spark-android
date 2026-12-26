@@ -3,6 +3,8 @@ export interface PublicUser {
   username: string;
   displayName: string;
   bio: string;
+  /** Public URL (or local data URL) of the profile photo, if one is set. */
+  avatarUrl: string | null;
   publicKeyJwk: string;
   online: boolean;
   lastSeenAt: string | null;

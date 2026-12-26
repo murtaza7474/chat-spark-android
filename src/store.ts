@@ -15,7 +15,8 @@
 // you use anywhere else.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getSupabase, supabaseConfigured } from './supabase';
+import { toByteArray } from 'base64-js';
+import { getSupabase, SUPABASE_URL, supabaseConfigured } from './supabase';
 import { hashPassword, randomSalt, encryptFor } from './crypto';
 import type {
   BackendMode,
@@ -27,6 +28,14 @@ import type {
 
 const DB_KEY = 'chat-spark-db-v1';
 const SESSION_KEY = 'chat-spark-session-v1';
+const SETTINGS_KEY = 'chat-spark-settings-v1';
+
+export interface AppSettings {
+  /** In-app notification banner when a message arrives. Default true. */
+  inAppNotifications: boolean;
+}
+
+const DEFAULT_SETTINGS: AppSettings = { inAppNotifications: true };
 
 export interface Session {
   username: string;
@@ -38,6 +47,8 @@ interface LocalUser {
   username: string;
   displayName: string;
   bio: string;
+  /** Local-mode photo: a data URL (base64 JPEG) stored on this phone. */
+  avatarUrl?: string;
   publicKeyJwk: string;
   passwordHash: string;
   passwordSalt: string;
@@ -90,6 +101,7 @@ function toPublic(u: LocalUser): PublicUser {
     username: u.username,
     displayName: u.displayName,
     bio: u.bio,
+    avatarUrl: u.avatarUrl ?? null,
     publicKeyJwk: u.publicKeyJwk,
     online: u.online,
     lastSeenAt: u.lastSeenAt,
@@ -155,6 +167,24 @@ export class ChatStore {
   private purgeExpired(db: LocalDb): void {
     const now = Date.now();
     db.messages = db.messages.filter((m) => !m.expiresAt || new Date(m.expiresAt).getTime() > now);
+  }
+
+  // ---------- settings (on this phone only) ----------
+
+  async getSettings(): Promise<AppSettings> {
+    try {
+      const raw = await AsyncStorage.getItem(SETTINGS_KEY);
+      if (!raw) return { ...DEFAULT_SETTINGS };
+      return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<AppSettings>) };
+    } catch {
+      return { ...DEFAULT_SETTINGS };
+    }
+  }
+
+  async setSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+    const next = { ...(await this.getSettings()), ...patch };
+    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    return next;
   }
 
   // ---------- session ----------
@@ -246,7 +276,7 @@ export class ChatStore {
 
   async updateProfile(
     username: string,
-    patch: { displayName?: string; bio?: string; publicKeyJwk?: string },
+    patch: { displayName?: string; bio?: string; publicKeyJwk?: string; avatarUrl?: string | null },
   ): Promise<PublicUser> {
     if (this.mode === 'supabase') {
       const sb = getSupabase();
@@ -255,6 +285,11 @@ export class ChatStore {
       if (patch.displayName !== undefined) update.display_name = patch.displayName;
       if (patch.bio !== undefined) update.bio = patch.bio;
       if (patch.publicKeyJwk !== undefined) update.public_key_jwk = patch.publicKeyJwk;
+      // avatar_url needs the migration in supabase/schema.sql to have
+      // been run (column + avatars bucket). If it has not, Supabase
+      // answers with a "column does not exist" error, which the caller
+      // shows — the photo is not silently lost.
+      if (patch.avatarUrl !== undefined) update.avatar_url = patch.avatarUrl;
       const { data, error } = await sb.from('profiles').update(update).eq('username', username).select().single();
       if (error || !data) throw new Error(error?.message ?? 'Could not update profile.');
       return sbUserToPublic(data);
@@ -265,8 +300,46 @@ export class ChatStore {
     if (patch.displayName !== undefined) user.displayName = patch.displayName;
     if (patch.bio !== undefined) user.bio = patch.bio;
     if (patch.publicKeyJwk !== undefined) user.publicKeyJwk = patch.publicKeyJwk;
+    if (patch.avatarUrl !== undefined) user.avatarUrl = patch.avatarUrl ?? undefined;
     await this.saveDb(db);
     return toPublic(user);
+  }
+
+  async removeProfilePhoto(username: string): Promise<PublicUser> {
+    return this.updateProfile(username, { avatarUrl: null });
+  }
+
+  /**
+   * Profile photo: pick → upload → save the URL on the profile.
+   * Supabase mode stores the JPEG in the public `avatars` Storage bucket
+   * (see supabase/schema.sql — the bucket + avatar_url column must exist;
+   * updateProfile surfaces the "column does not exist" error if the
+   * migration has not been run yet). Local mode keeps the photo on this
+   * phone as a data URL. The upload uses an ArrayBuffer decoded from
+   * base64: Supabase's own docs say Blob/File/FormData uploads do not
+   * work as intended from React Native.
+   */
+  async setProfilePhoto(
+    username: string,
+    asset: { uri: string; base64?: string | null },
+  ): Promise<PublicUser> {
+    if (!asset.base64) throw new Error('Could not read the photo. Try picking it again.');
+    if (this.mode === 'supabase') {
+      const sb = getSupabase();
+      if (!sb) throw new Error('Supabase is not configured.');
+      const bytes = toByteArray(asset.base64);
+      const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      const path = `${username}.jpg`;
+      const { error } = await sb.storage
+        .from('avatars')
+        .upload(path, buf, { contentType: 'image/jpeg', upsert: true });
+      if (error) throw new Error(error.message);
+      // Cache-buster: the path never changes, so a fresh query defeats
+      // the image cache on both phones after a photo change.
+      const url = `${SUPABASE_URL}/storage/v1/object/public/avatars/${path}?v=${Date.now()}`;
+      return this.updateProfile(username, { avatarUrl: url });
+    }
+    return this.updateProfile(username, { avatarUrl: `data:image/jpeg;base64,${asset.base64}` });
   }
 
   async searchUsers(query: string, excludeUsername: string): Promise<PublicUser[]> {
@@ -395,9 +468,12 @@ export class ChatStore {
     const conv = db.conversations.find((c) => c.id === conversationId);
     if (!conv) throw new Error('Conversation not found.');
     if (isBlocked(db, username, otherOf(conv, username))) throw new Error('This chat is blocked.');
-    const expiresAt = conv.disappearingSeconds
-      ? new Date(Date.now() + conv.disappearingSeconds * 1000).toISOString()
-      : null;
+    // Timer mode (> 0) sets an expiry. "After seen" (-1) sets none here:
+    // the expiry is stamped when the other side actually sees it (markRead).
+    const expiresAt =
+      conv.disappearingSeconds !== null && conv.disappearingSeconds > 0
+        ? new Date(Date.now() + conv.disappearingSeconds * 1000).toISOString()
+        : null;
     const msg: LocalMessage = {
       id: uid(),
       conversationId,
@@ -423,20 +499,47 @@ export class ChatStore {
     if (this.mode === 'supabase') {
       const sb = getSupabase();
       if (!sb) return;
+      // "After seen" mode (-1): messages the reader has just seen get an
+      // expiry stamped now + a short grace, so they stay readable for a
+      // moment and then disappear for both phones (the normal expiry
+      // filter hides them). Only messages seen in THIS call are stamped
+      // (read_at >= seenAt) — older read messages are left alone.
+      const { data: conv } = await sb
+        .from('conversations')
+        .select('disappearing_seconds')
+        .eq('id', conversationId)
+        .maybeSingle();
+      const afterSeen = (conv?.disappearing_seconds as number | null) === -1;
+      const seenAt = nowIso();
       await sb
         .from('messages')
-        .update({ read_at: nowIso(), delivered_at: nowIso() })
+        .update({ read_at: seenAt, delivered_at: seenAt })
         .eq('conversation_id', conversationId)
         .neq('sender_username', username)
         .is('read_at', null);
+      if (afterSeen) {
+        const expiresAt = new Date(Date.now() + 30_000).toISOString();
+        await sb
+          .from('messages')
+          .update({ expires_at: expiresAt })
+          .eq('conversation_id', conversationId)
+          .neq('sender_username', username)
+          .gte('read_at', seenAt)
+          .is('expires_at', null);
+      }
       return;
     }
     const db = await this.loadDb();
+    const conv = db.conversations.find((c) => c.id === conversationId);
+    const afterSeen = conv?.disappearingSeconds === -1;
+    const seenAt = nowIso();
     let changed = false;
     for (const m of db.messages) {
       if (m.conversationId === conversationId && m.senderUsername !== username && !m.readAt) {
-        m.readAt = nowIso();
-        m.deliveredAt = m.deliveredAt ?? nowIso();
+        m.readAt = seenAt;
+        m.deliveredAt = m.deliveredAt ?? seenAt;
+        // Same grace as Supabase mode: seen now, gone 30s later.
+        if (afterSeen && !m.expiresAt) m.expiresAt = new Date(Date.now() + 30_000).toISOString();
         changed = true;
       }
     }
@@ -826,7 +929,9 @@ export class ChatStore {
     if (!sb) throw new Error('Supabase is not configured.');
     const { data: conv } = await sb.from('conversations').select('disappearing_seconds').eq('id', conversationId).single();
     const seconds = (conv?.disappearing_seconds as number | null) ?? null;
-    const expiresAt = seconds ? new Date(Date.now() + seconds * 1000).toISOString() : null;
+    // Timer mode (> 0) only. "After seen" (-1) gets no expiry at send
+    // time — markRead stamps it once the message has been seen.
+    const expiresAt = seconds !== null && seconds > 0 ? new Date(Date.now() + seconds * 1000).toISOString() : null;
     const { error } = await sb.from('messages').insert({
       conversation_id: conversationId,
       sender_username: username,
@@ -852,6 +957,7 @@ function sbUserToPublic(row: Record<string, unknown>): PublicUser {
     username: String(row.username),
     displayName: String(row.display_name ?? row.username),
     bio: String(row.bio ?? ''),
+    avatarUrl: (row.avatar_url as string | null) ?? null,
     publicKeyJwk: String(row.public_key_jwk ?? ''),
     online: Boolean(row.online),
     lastSeenAt: (row.last_seen_at as string | null) ?? null,

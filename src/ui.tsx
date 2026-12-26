@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Animated, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { COLORS, DURATIONS, FONTS, RADII, SHADOWS } from './theme';
 import { PopIn } from './anim';
 import type { PublicUser } from './types';
@@ -48,6 +48,7 @@ export function lastSeenLabel(user: PublicUser): string {
 }
 
 export function disappearingLabel(seconds: number | null): string {
+  if (seconds === -1) return 'After seen';
   if (!seconds) return 'Off';
   if (seconds < 3600) return `${Math.round(seconds / 60)} minutes`;
   if (seconds <= 86400) return `${Math.round(seconds / 3600)} hours`;
@@ -55,21 +56,43 @@ export function disappearingLabel(seconds: number | null): string {
   return days === 1 ? '1 day' : `${days} days`;
 }
 
+/**
+ * Sentinel for "disappear after seen": conversations store
+ * disappearingSeconds = -1 for this mode. -1 is truthy, so every place
+ * that treats the value as a timer must check `> 0` first (see store).
+ */
+export const DISAPPEAR_AFTER_SEEN = -1;
+
+/** How long a seen message stays readable before it disappears. */
+export const AFTER_SEEN_GRACE_SECONDS = 30;
+
 export function Avatar({ user, size = 48, showPresence = false }: { user: PublicUser; size?: number; showPresence?: boolean }) {
   const hue = avatarHue(user.username);
+  // If the photo fails to load (bad URL, deleted file), fall back to
+  // the coloured initials instead of showing a broken image.
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const showPhoto = !!user.avatarUrl && !photoFailed;
   return (
     <View style={{ width: size, height: size }}>
-      <View
-        style={{
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: `hsl(${hue}, 65%, 52%)`,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-        <Text style={{ color: '#fff', fontWeight: '700', fontSize: Math.max(12, size * 0.36) }}>{initialsOf(user)}</Text>
-      </View>
+      {showPhoto ? (
+        <Image
+          source={{ uri: user.avatarUrl as string }}
+          style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: `hsl(${hue}, 65%, 52%)` }}
+          onError={() => setPhotoFailed(true)}
+        />
+      ) : (
+        <View
+          style={{
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: `hsl(${hue}, 65%, 52%)`,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          <Text style={{ color: '#fff', fontWeight: '700', fontSize: Math.max(12, size * 0.36) }}>{initialsOf(user)}</Text>
+        </View>
+      )}
       {showPresence && user.online ? (
         <View
           style={{

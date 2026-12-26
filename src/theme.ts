@@ -114,6 +114,7 @@ export const DURATIONS = {
 
 export const TAGLINE = 'Private conversations. No unnecessary noise.';
 export const FOOTER = 'Made by Murtaza';
+export const STUDIO = 'Slicen Studio';
 export const MAX_MESSAGE_CHARS = 4000;
 
 /**

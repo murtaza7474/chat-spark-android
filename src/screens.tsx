@@ -755,7 +755,7 @@ export function NewChatScreen({
       <Text style={styles.emptySub}>
         {store.mode === 'local'
           ? 'Only accounts created on this phone are findable. Create a second account (sign out, then Create account) to test, or use the demo chat.'
-          : 'Accounts on any phone using Chat Spark are findable.'}
+          : 'Accounts on any phone using Sidel are findable.'}
       </Text>
     </View>
   );
@@ -871,7 +871,7 @@ export function SettingsScreen({
         <TouchableOpacity style={styles.detailRow} onPress={() => onOpenDetail('about')}>
           <View style={{ flex: 1 }}>
             <Text style={styles.detailRowText}>About this build</Text>
-            <Text style={styles.sectionNote}>Chat Spark 1.0.0</Text>
+            <Text style={styles.sectionNote}>Sidel 1.0.0</Text>
           </View>
           <Text style={styles.detailChevron}>›</Text>
         </TouchableOpacity>
@@ -905,7 +905,7 @@ export function SettingsDetailScreen({
       <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
         {page === 'about' ? (
           <Card>
-            <Text style={styles.body}>Chat Spark 1.0.0</Text>
+            <Text style={styles.body}>Sidel 1.0.0</Text>
             <Text style={styles.body}>Package com.murtaza.chatspark</Text>
             <Text style={styles.body}>
               Backend: Supabase (Postgres + Realtime). With no Supabase configured, the app runs in local demo mode

@@ -15,7 +15,7 @@
       "bundleIdentifier": "com.murtaza.chatspark",
       "supportsTablet": true
     },
-    "name": "Chat Spark",
+    "name": "Sidel",
     "orientation": "portrait",
     "extra": {
       "eas": {

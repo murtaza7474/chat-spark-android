@@ -1,6 +1,6 @@
-# Chat Spark — Android APK version
+# Sidel — Android APK version
 
-A downloadable Android version of **Chat Spark**, Murtaza's mobile-first private messaging app.
+A downloadable Android version of **Sidel**, Murtaza's mobile-first private messaging app.
 
 - **Premium light theme, electric-blue and cyan accents.** Tagline: *“Private conversations. No unnecessary noise.”* Footer: *“Made by Murtaza”*.
 - **Package:** `com.murtaza.chatspark` • **Version:** 1.0.0
@@ -69,7 +69,7 @@ You need three free accounts, all creatable from a phone browser. No computer, n
 2. Scroll to **Artifacts** → tap **`chat-spark-apk`** — it downloads a `.zip` file.
 3. Unzip it on the Android phone (the Files app can do this). Inside is `chat-spark-1.0.0.apk`.
 4. Tap the `.apk` → **Install**. When Android asks, allow **“Install unknown apps”** for the browser / Files app you are installing from. That permission is per-app, one tap, and only affects installs from that app.
-5. Open **Chat Spark**, create an account, and try the demo chat.
+5. Open **Sidel**, create an account, and try the demo chat.
 
 ### Step 4 — (Optional) Turn on real two-phone messaging with Supabase
 Do this **after** the local APK works. All of it is doable from a phone browser, free.
@@ -108,7 +108,7 @@ A local Android build needs Android Studio + Java 17 — that is exactly what th
 
 ## Small updates without reinstalling (over-the-air updates)
 
-Chat Spark uses **Expo Updates (OTA)**. Once the one-time setup below is done, most changes reach phones that already have the app installed as a **small update inside the app** — no uninstall, no new APK download.
+Sidel uses **Expo Updates (OTA)**. Once the one-time setup below is done, most changes reach phones that already have the app installed as a **small update inside the app** — no uninstall, no new APK download.
 
 - **Updates automatically:** screens, colours, text, animations, chat layout, login screen — anything that is only JavaScript.
 - **Still needs a new APK:** a new native feature, a new permission, a new native library, or an Expo SDK upgrade. Those change the app itself, not just its JavaScript.
@@ -168,9 +168,9 @@ downloads automatically, so that build takes longer than usual.
 - **Android only.** iPhone users **in India cannot install an app downloaded from a website** — Apple only allows that in the EU (and alternative marketplaces in the EU, Japan and Brazil). iPhone users need the App Store or TestFlight, which needs a $99/year Apple Developer account. There is no free way around that from this project.
 - **Debug APK, not a Play Store release.** The workflow builds a debug APK signed with Android's standard debug key. It installs fine from a website, but it is **not** a Play Store release (that needs a release keystore, an AAB instead of an APK, and a $25 one-time Google Play developer account). Anyone who installs it will see Android's “unknown developer” warning — that is normal for sideloading.
 - **Big changes still need a new APK.** Small (JavaScript-only) changes update over the air once the Expo account setup above is done. Native changes — new libraries, permissions, SDK upgrades — still need a new build and a fresh APK install.
-- **Encryption is not Signal.** ECDH P-256 + AES-256-GCM with a long-term identity key, as in the original Chat Spark. If a device's private key is ever extracted, past messages to that key can be read. Metadata (who messaged whom, when) is visible to the server / Supabase.
+- **Encryption is not Signal.** ECDH P-256 + AES-256-GCM with a long-term identity key, as in the original Sidel. If a device's private key is ever extracted, past messages to that key can be read. Metadata (who messaged whom, when) is visible to the server / Supabase.
 - **Passwords are demo-grade.** Passwords are stored as SHA-256(salt + password). That is not bcrypt/argon2 and there is no server-side verification. Do not reuse a password you use anywhere else, and do not treat this as a production-grade secure messenger.
-- **Supabase demo policies are permissive.** The SQL in `supabase/schema.sql` lets the anon key read/write the tables, because Chat Spark accounts are username + password, not Supabase Auth email accounts. Messages are ciphertext-only, but metadata is visible to anyone with the anon key. For a real production app, switch to Supabase Auth + restrictive row-level security first.
+- **Supabase demo policies are permissive.** The SQL in `supabase/schema.sql` lets the anon key read/write the tables, because Sidel accounts are username + password, not Supabase Auth email accounts. Messages are ciphertext-only, but metadata is visible to anyone with the anon key. For a real production app, switch to Supabase Auth + restrictive row-level security first.
 - **Push notifications are not included.** Muting a chat hides its badge in the app. Real push needs Expo Push / FCM setup and is not part of this free build.
 - **Free tiers sleep / pause.** Render is not used here; Supabase Free pauses after a week of no activity, GitHub Actions free minutes apply on private repos. The APK itself keeps working offline in local mode regardless.
 - **New device = new key.** Your encryption key never leaves the device it was created on. Sign in on a new phone and you will be asked to create a new key; messages sent to your old key stay locked on that old device.

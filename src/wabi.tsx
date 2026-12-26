@@ -38,7 +38,7 @@ import type { Identity } from './crypto';
 import type { Session } from './store';
 
 // ---------------------------------------------------------------------------
-// Wabi-inspired splash + onboarding for Chat Spark.
+// Wabi-inspired splash + onboarding for Sidel.
 // Peach/cream canvas, Playfair editorial headline, a genuine liquid-glass
 // bubble (Skia RuntimeEffect fragment shader that refracts the backdrop),
 // floating glossy bubbles, finger drag physics and a swipe-up into login.
@@ -469,7 +469,7 @@ export function OnboardingFlow({
 
   // ---- canvas headline layout ----
   const headline = ['A new era of', 'private chat', 'is here.'];
-  const caps = 'C H A T   S P A R K';
+  const caps = 'S I D E L';
   const sub = 'Private conversations. No unnecessary noise.';
   const textX = (font: { measureText: (t: string) => { width: number } } | null, t: string): number =>
     font ? (w - font.measureText(t).width) / 2 : w * 0.1;

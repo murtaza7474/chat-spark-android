@@ -95,3 +95,55 @@ do $$ begin
     create policy "demo-all-blocks" on public.blocks for all using (true) with check (true);
   end if;
 end $$;
+
+-- ---------- Profile photos + calling (added 2026-12-26) ----------
+-- Run this block too (same SQL Editor) so profile photos and calls work.
+-- It is idempotent: safe to run again.
+alter table public.profiles add column if not exists avatar_url text;
+
+-- Public bucket for profile photos. Anyone with the link can see a
+-- photo, which is the point of a profile photo. The file name is the
+-- username. Note the permissive demo policies below let any anon key
+-- write any name in this bucket, like the table policies above.
+insert into storage.buckets (id, name, public)
+values ('avatars', 'avatars', true)
+on conflict (id) do nothing;
+
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'demo-avatars-read') then
+    create policy "demo-avatars-read" on storage.objects for select using (bucket_id = 'avatars');
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'demo-avatars-write') then
+    create policy "demo-avatars-write" on storage.objects for insert with check (bucket_id = 'avatars');
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'demo-avatars-update') then
+    create policy "demo-avatars-update" on storage.objects for update using (bucket_id = 'avatars') with check (bucket_id = 'avatars');
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'demo-avatars-delete') then
+    create policy "demo-avatars-delete" on storage.objects for delete using (bucket_id = 'avatars');
+  end if;
+end $$;
+
+-- Call signalling (voice + video): one row per signal. The phones poll
+-- this table; the audio/video itself goes directly phone to phone
+-- (WebRTC) and never touches Supabase. Clients delete the signals
+-- addressed to them once read, and ignore offers older than 2 minutes.
+create table if not exists public.call_signals (
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  from_username text not null,
+  to_username text not null,
+  kind text not null,
+  payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists call_signals_to_idx on public.call_signals (to_username, created_at);
+
+alter table public.call_signals enable row level security;
+
+do $$ begin
+  if not exists (select 1 from pg_policies where tablename = 'call_signals' and policyname = 'demo-all-call-signals') then
+    create policy "demo-all-call-signals" on public.call_signals for all using (true) with check (true);
+  end if;
+end $$;

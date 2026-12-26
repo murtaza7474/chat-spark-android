@@ -16,13 +16,16 @@ A downloadable Android version of **Sidel**, Murtaza's mobile-first private mess
 | One-to-one chat, message bubbles | ✅ |
 | Typing indicator (“typing…”) | ✅ |
 | Read receipts (✓ sent, ✓✓ delivered, ✓✓ read) | ✅ |
-| Disappearing messages (Off / 1 hour / 24 hours / 7 days) | ✅ |
+| Disappearing messages (Off / After seen / 1 hour / 24 hours / 7 days) | ✅ |
+| Profile photo — tap your avatar in Settings to change it | ✅ |
+| In-app notification banner when a message arrives | ✅ |
 | Delete a message for everyone | ✅ |
 | Delete a conversation (for me) | ✅ |
 | Block / unblock, blocked list in Settings | ✅ |
 | Profile & safety numbers, display name + bio | ✅ |
 | Settings, mute a chat, sign out, new-device key setup | ✅ |
 | Presence (online / last seen) | ✅ |
+| Voice / video calls (Supabase mode only) | ✅ |
 
 ## Local mode vs Supabase mode
 
@@ -44,6 +47,33 @@ If `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` are set in `.e
 Free-tier limits to know about (checked December 2026): Supabase Free gives 500 MB database, 1 GB file storage, 50,000 monthly users, 2 active projects — and **pauses a project after 1 week with no activity** (resume it from the Supabase dashboard).
 
 ---
+
+## Voice & video calls (Supabase mode only)
+
+Open any chat and tap **📞** for a voice call or **📹** for a video call. The other phone rings with an Accept / Decline card — but only while the app is open on that phone.
+
+**How it works:** the audio/video itself goes directly phone to phone over WebRTC — it never passes through Supabase. The two phones only use Supabase to find each other: the caller writes an "offer" row to the `call_signals` table, the callee answers it, and both sides swap ICE candidates there until the connection is up. Either side hanging up writes an "end" row. Each phone deletes the signals addressed to it once read, and offers older than 2 minutes are ignored.
+
+**What you need for it to work:**
+- Both phones on the **Supabase-connected build** (Step 4 below). In local mode the call buttons explain this and do nothing — one phone alone cannot reach another.
+- The SQL in [`supabase/schema.sql`](supabase/schema.sql) must have been run — it creates the `call_signals` table (same prerequisite as the profile-photo column/bucket).
+- The **app open on both phones**. There are no push notifications in this build, so a closed app cannot ring. The caller rings for 60 seconds, then the call gives up with no answer.
+- Microphone (and camera for video) permission, asked for when the call starts. If it was denied, the call screen says so and tells you where to allow it.
+
+**Honest limits:**
+- **Calls are not end-to-end encrypted like chat messages.** The media is encrypted in transit with DTLS-SRTP (WebRTC's own encryption), but it is *not* double-encrypted with the app's ECDH keys, and the call signalling (who called whom, when, and the network addresses in the ICE candidates) is visible to the server as metadata. Do not describe calls as end-to-end encrypted.
+- **No TURN server.** Calls use the free Google STUN server (`stun:stun.l.google.com:19302`) only. On networks with symmetric NATs (some mobile carriers, strict corporate Wi-Fi) the two phones may not be able to reach each other directly and the call will fail. That is a known limit, not a bug.
+- **A new APK is needed.** Calling uses a native library (`react-native-webrtc`) and new Android permissions (camera, microphone), so it cannot arrive over the air — install the fresh APK from the next green build.
+
+---
+
+## Profile photos, disappearing after seen, in-app notifications
+
+**Profile photo:** tap your avatar at the top of Settings (or "Add a profile photo" under it) and pick a square photo from the gallery. In Supabase mode the photo is uploaded to the public `avatars` Storage bucket and its URL is saved on your profile, so the other phone sees it in the chat list and in chats. In local mode the photo stays on that phone only. Needs the SQL in [`supabase/schema.sql`](supabase/schema.sql) to have been run — it adds the `avatar_url` column and the bucket. Tap "Remove photo" to go back to initials.
+
+**Disappearing after seen:** in a chat, ⋮ → Disappearing → "After seen". A new message disappears shortly after the other person has seen it (30 seconds after it is marked read, so it stays readable for a moment). With a timer, messages delete when the timer ends. Messages sent before the mode was switched are not affected.
+
+**In-app notifications:** when a message arrives from another account while you are in the app, a banner drops down at the top with the sender's name and a preview — tap it to open the chat. It respects the "In-app notifications" switch in Settings and never fires for muted chats or for the chat you are already looking at. This is in-app only: with the app closed, nothing runs and no banner can appear. Real push notifications (app closed) still need a push service, which this free build does not have — see "Honest limits".
 
 ## How to get the APK — phone steps
 
@@ -75,7 +105,7 @@ You need three free accounts, all creatable from a phone browser. No computer, n
 Do this **after** the local APK works. All of it is doable from a phone browser, free.
 
 1. Go to supabase.com → create a free account → **New project** (pick any name, set a database password, pick the nearest region). Wait for it to finish setting up.
-2. In the Supabase dashboard, open **SQL Editor → New query**, paste the whole contents of [`supabase/schema.sql`](supabase/schema.sql), and tap **Run**. That creates the `profiles`, `conversations`, `messages`, `typing` and `blocks` tables.
+2. In the Supabase dashboard, open **SQL Editor → New query**, paste the whole contents of [`supabase/schema.sql`](supabase/schema.sql), and tap **Run**. That creates the `profiles`, `conversations`, `messages`, `typing`, `blocks` and `call_signals` tables.
 3. In Supabase, open **Project Settings → API** and copy two values:
    - **Project URL** → `EXPO_PUBLIC_SUPABASE_URL`
    - **anon public key** → `EXPO_PUBLIC_SUPABASE_ANON_KEY` (use the **anon** key — never the `service_role` key)
@@ -195,6 +225,8 @@ chat-spark-android/
     ├── store.ts                # Data layer: local (AsyncStorage) + Supabase, one API
     ├── ui.tsx                  # Avatar, buttons, fields, formatting helpers
     ├── screens.tsx             # Key setup, Chats, Chat, New chat, Settings (+ thin Splash/Auth wrappers)
+    ├── calls.ts                # Call signalling over Supabase + WebRTC peer connection (STUN only, no TURN)
+    ├── CallScreen.tsx          # Full-screen voice / video call UI (mute, camera, timer, hang up)
     ├── wabi.tsx                # Wabi splash + onboarding: Skia liquid-glass shader, bubbles, swipe-up
     ├── auth-form.tsx           # Sign-in / create-account form (same behaviour, restyled card)
     └── anim.tsx                # Shared Animated-API helpers (fades, springs, wave background)

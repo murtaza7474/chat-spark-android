@@ -1,4 +1,4 @@
-// Chat Spark data layer.
+// Sidel data layer.
 //
 // Two backends, one API:
 //  - LOCAL (default, no keys needed): everything is stored on this phone

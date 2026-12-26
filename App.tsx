@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import * as Updates from 'expo-updates';
@@ -40,9 +41,11 @@ export default function App() {
     return () => clearTimeout(t);
   }, []);
 
-  useEffect(() => {
-    if (pendingScreen && splashReady) setScreen(pendingScreen);
-  }, [pendingScreen, splashReady]);
+  // NOTE: the screen is NEVER flipped to pendingScreen on its own. The
+  // splash stays put until the user deliberately swipes up (see
+  // OnboardingFlow); only then does onEnter move to pendingScreen.
+  // An earlier version auto-advanced here after 1.5s, which made the
+  // login card rise by itself — exactly the bug Murtaza reported.
 
   // Over-the-air updates (Expo Updates): when a small update is published
   // (screens, colours, animations, text), download it silently on launch
@@ -132,13 +135,13 @@ export default function App() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+    <SafeAreaProvider>
     <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <StatusBar style="dark" />
       {showOnboarding ? (
         <OnboardingFlow
           phase={screen.name as 'splash' | 'auth'}
-          ready={pendingScreen !== null}
-          autoAdvance={pendingScreen !== null && pendingScreen.name !== 'auth'}
+          ready={pendingScreen !== null && splashReady}
           onEnter={() => setScreen(pendingScreen ?? { name: 'auth' })}
           onAuthed={handleAuthed}
         />
@@ -193,6 +196,7 @@ export default function App() {
       </ScreenFade>
       )}
     </SafeAreaView>
+    </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }

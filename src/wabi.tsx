@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -180,21 +181,20 @@ function FloatingBubble({ def, w, h }: { def: BubbleState; w: number; h: number 
 export function OnboardingFlow({
   phase,
   ready,
-  autoAdvance,
   onEnter,
   onAuthed,
 }: {
   /** 'splash' waits for a swipe-up; 'auth' shows the login card. */
   phase: 'splash' | 'auth';
-  /** Session restore finished — swiping is only enabled once true. */
+  /** Session restore finished AND the intro has played — swiping is only enabled once true. */
   ready: boolean;
-  /** A saved session exists: enter automatically after the intro. */
-  autoAdvance: boolean;
-  /** Called when the swipe-up (or tap / auto-advance) completes. */
+  /** Called ONLY when a deliberate upward swipe completes. There is no
+      timer and no tap-to-enter: the card must never rise by itself. */
   onEnter: () => void;
   onAuthed: (s: Session, user: PublicUser, identity: Identity | null, needsKeySetup: boolean) => void;
 }) {
   const { width: w, height: h } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const fontsLoaded = usePlayfairFonts();
 
@@ -316,15 +316,28 @@ export function OnboardingFlow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
-  // Returning user with a saved session: enter on our own after the
-  // intro has played, so nobody has to swipe every launch.
+  // Keyboard: when it opens, the login card grows to fill almost the
+  // whole visible area (the window itself shrinks under resize mode, so
+  // 0.96 of the shrunken window sits just above the keyboard), and
+  // shrinks back to 0.68 when the keyboard closes. Without this the
+  // password field and the button hid under the keyboard and the card
+  // could not be moved up.
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   useEffect(() => {
-    if (!autoAdvance || !ready) return;
-    const t = setTimeout(() => callEnter(), 2400);
-    return () => clearTimeout(t);
-  }, [autoAdvance, ready, callEnter]);
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  const cardHeightFrac = useSharedValue(0.68);
+  useEffect(() => {
+    cardHeightFrac.value = withTiming(keyboardOpen ? 0.96 : 0.68, { duration: 260 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyboardOpen]);
 
-  // ---- the single pan gesture: hero drag / bubble drag / swipe-up / tap ----
+  // ---- the single pan gesture: hero drag / bubble drag / swipe-up ----
   // Created inline (not in useMemo): the worklet callbacks write Reanimated
   // shared values, which is that library's intended API.
   /* eslint-disable react-hooks/immutability, react-hooks/refs -- The callbacks
@@ -414,14 +427,11 @@ export function OnboardingFlow({
             } else {
               progress.value = withSpring(0, { damping: 20, stiffness: 150 });
             }
-          } else if (phaseSV.value === 'splash' && readySV.value) {
-            // Barely moved: a tap on empty canvas also enters.
-            if (Math.abs(e.translationX) < 8 && Math.abs(e.translationY) < 8 && !enteredSV.value) {
-              enteredSV.value = true;
-              progress.value = withSpring(1, { damping: 21, stiffness: 160 });
-              runOnJS(callEnter)();
-            }
           }
+          // NOTE: a bare tap does NOT enter. Only a deliberate upward
+          // swipe (mode 3) can call onEnter — a tap that barely moved
+          // used to enter here, which is one of the ways the card rose
+          // by itself. Taps on empty canvas now do nothing.
           modeSV.value = 0;
           grabbedSV.value = -1;
         })
@@ -433,7 +443,10 @@ export function OnboardingFlow({
   /* eslint-enable react-hooks/immutability, react-hooks/refs */
 
   // ---- derived styles ----
+  // The card's height is animated too: it grows when the keyboard opens
+  // (see the keyboard effect above) so the form stays usable.
   const cardStyle = useAnimatedStyle(() => ({
+    height: cardHeightFrac.value * h,
     transform: [{ translateY: (1 - progress.value) * h }],
   }));
   const hintStyle = useAnimatedStyle(() => ({
@@ -551,21 +564,24 @@ export function OnboardingFlow({
         </View>
       </GestureDetector>
 
-      {/* Swipe-up hint (splash only). */}
-      <Animated.View pointerEvents="none" style={[styles.hint, hintStyle]}>
+      {/* Swipe-up hint (splash only). Lifted above the Android nav bar. */}
+      <Animated.View pointerEvents="none" style={[styles.hint, { bottom: 72 + insets.bottom }, hintStyle]}>
         <Text style={styles.chevron}>⌃</Text>
         <Text style={styles.hintText}>Swipe up to begin</Text>
       </Animated.View>
 
-      {/* Signature footer (splash only — the form has its own in auth). */}
-      <Animated.View pointerEvents="none" style={[styles.footerWrap, footerStyle]}>
+      {/* Signature footer on the splash — lifted above the Android nav
+          bar. The login card has its own fixed footer (see auth-form),
+          so the signature stays visible on the login screen too. */}
+      <Animated.View pointerEvents="none" style={[styles.footerWrap, { bottom: 26 + insets.bottom }, footerStyle]}>
         <Text style={styles.footer}>Made by Murtaza</Text>
       </Animated.View>
 
       {/* The login card, rising with the swipe. Rendered above the canvas
           but outside the gesture detector, so its fields scroll and type
-          normally once it is up. */}
-      <Animated.View style={[styles.cardWrap, { height: h * 0.68 }, cardStyle]}>
+          normally once it is up. Its height is animated (see cardStyle):
+          68% of the screen normally, ~96% while the keyboard is open. */}
+      <Animated.View style={[styles.cardWrap, cardStyle]}>
         <AuthForm onAuthed={onAuthed} fontsLoaded={fontsLoaded} />
       </Animated.View>
     </View>

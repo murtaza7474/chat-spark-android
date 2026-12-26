@@ -16,6 +16,7 @@ import {
   ChatsScreen,
   KeySetupScreen,
   NewChatScreen,
+  SettingsDetailScreen,
   SettingsScreen,
 } from './src/screens';
 
@@ -26,7 +27,8 @@ type Screen =
   | { name: 'chats' }
   | { name: 'chat'; conversationId: string }
   | { name: 'new-chat' }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'settings-detail'; page: 'about' | 'security' };
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'splash' });
@@ -191,7 +193,11 @@ export default function App() {
           onClose={() => setScreen({ name: 'chats' })}
           onLogout={handleLogout}
           onMeUpdated={setMe}
+          onOpenDetail={(page) => setScreen({ name: 'settings-detail', page })}
         />
+      ) : null}
+      {screen.name === 'settings-detail' ? (
+        <SettingsDetailScreen page={screen.page} onBack={() => setScreen({ name: 'settings' })} />
       ) : null}
       </ScreenFade>
       )}

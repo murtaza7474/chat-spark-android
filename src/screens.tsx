@@ -11,8 +11,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { FadeIn, PressScale, SlideIn, SpringIn, TypingDots } from './anim';
-import { COLORS, DURATIONS, FOOTER, MAX_MESSAGE_CHARS, RADII, SHADOWS } from './theme';
+import { FadeIn, PressScale, Pulse, SlideIn, SpringIn, TypingDots } from './anim';
+import { COLORS, DURATIONS, FONTS, FOOTER, MAX_MESSAGE_CHARS, RADII, SHADOWS, TAGLINE } from './theme';
 import { OnboardingFlow } from './wabi';
 import type { ChatData, ConversationSummary, PublicUser } from './types';
 import type { Identity } from './crypto';
@@ -110,6 +110,27 @@ export function KeySetupScreen({ username, onDone, onSignOut }: { username: stri
 
 // ---------- chats list ----------
 
+/** Soft placeholder rows shown while the chat list loads, instead of a
+ *  bare "Loading chats…" line. Same card shape as a real chat row, gently
+ *  pulsing — cheap (one opacity loop for the whole block, no glass). */
+function ChatListSkeleton() {
+  return (
+    <Pulse>
+      <View style={{ paddingTop: 4 }}>
+        {[0, 1, 2, 3].map((i) => (
+          <View key={i} style={styles.skeletonRow}>
+            <View style={styles.skeletonAvatar} />
+            <View style={{ flex: 1 }}>
+              <View style={[styles.skeletonBar, { width: '45%' }]} />
+              <View style={[styles.skeletonBar, { width: '80%', marginBottom: 0 }]} />
+            </View>
+          </View>
+        ))}
+      </View>
+    </Pulse>
+  );
+}
+
 export function ChatsScreen({
   me,
   identity,
@@ -194,10 +215,6 @@ export function ChatsScreen({
       <View style={styles.chatsHeader}>
         <TouchableOpacity onPress={onSettings} style={styles.chatsProfile} activeOpacity={0.8}>
           <Avatar user={me} size={44} showPresence />
-          <View>
-            <Text style={styles.chatsTitle}>Chat Spark</Text>
-            <Text style={styles.chatsSub}>{store.mode === 'supabase' ? 'Supabase • real messaging' : 'Local demo • on this phone only'}</Text>
-          </View>
         </TouchableOpacity>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <TouchableOpacity onPress={onNewChat} style={styles.iconBtn}>
@@ -208,6 +225,7 @@ export function ChatsScreen({
           </TouchableOpacity>
         </View>
       </View>
+      <Text style={styles.chatsHeading}>Chats</Text>
       <View style={styles.searchWrap}>
         <Text style={styles.searchIcon}>⌕</Text>
         <TextInput
@@ -215,7 +233,7 @@ export function ChatsScreen({
           value={query}
           onChangeText={setQuery}
           placeholder="Search chats"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={COLORS.placeholder}
           autoCapitalize="none"
           autoCorrect={false}
           onFocus={() => setSearchFocused(true)}
@@ -224,13 +242,13 @@ export function ChatsScreen({
         <Animated.View pointerEvents="none" style={[styles.searchGlow, { opacity: searchGlow }]} />
       </View>
       {loading ? (
-        <Text style={styles.empty}>Loading chats…</Text>
+        <ChatListSkeleton />
       ) : filtered.length === 0 ? (
         <View style={styles.emptyWrap}>
           <EmptyState
             icon="💬"
             title="No chats yet."
-            body="Tap ✎ to start a chat with someone by their exact username. In local mode, create a second account on this phone to test, or load the demo chat below."
+            body="Say hello to someone — tap ✎ and type their exact username to start a private, encrypted chat. Nobody can find you unless they know your username."
             action={store.mode === 'local' ? <PrimaryButton label="Load a demo chat" onPress={loadDemo} /> : undefined}
           />
         </View>
@@ -238,8 +256,7 @@ export function ChatsScreen({
         <FlatList
           data={filtered}
           keyExtractor={(c) => c.id}
-          contentContainerStyle={{ paddingBottom: 16 }}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          contentContainerStyle={{ paddingBottom: 16, paddingTop: 4 }}
           renderItem={({ item, index }) => (
             <FadeIn delay={Math.min(index, 5) * DURATIONS.stagger} y={14} duration={DURATIONS.modal}>
               <PressScale style={styles.row} onPress={() => onOpenChat(item.id)}>
@@ -364,6 +381,17 @@ export function ChatScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat?.messages.length]);
 
+  // Scroll to the bottom only when a NEW message arrives — never while
+  // the user is reading older messages. The 2.5s poll reloads the list
+  // constantly, and the old onContentSizeChange scroll yanked the view
+  // on every reload, which felt like lag while scrolling.
+  const msgCountRef = useRef(0);
+  useEffect(() => {
+    const n = chat?.messages.length ?? 0;
+    if (n > msgCountRef.current) listRef.current?.scrollToEnd({ animated: true });
+    msgCountRef.current = n;
+  }, [chat?.messages.length]);
+
   function onDraftChange(value: string) {
     setDraft(value.slice(0, MAX_MESSAGE_CHARS));
     const now = Date.now();
@@ -486,8 +514,8 @@ export function ChatScreen({
 
       <View style={styles.lockBanner}>
         <Text style={styles.lockBannerText}>
-          🔒 End-to-end encrypted on your devices. The server stores only ciphertext it cannot read.
-          {chat.disappearingSeconds ? ` Disappearing messages are on: new messages delete after ${disappearingLabel(chat.disappearingSeconds).toLowerCase()}.` : ''}
+          🔒 End-to-end encrypted
+          {chat.disappearingSeconds ? ` • Disappearing: ${disappearingLabel(chat.disappearingSeconds).toLowerCase()}` : ''}
         </Text>
       </View>
 
@@ -496,7 +524,7 @@ export function ChatScreen({
         data={chat.messages}
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 8, gap: 6 }}
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+        windowSize={10}
         renderItem={({ item: m }) => {
           const text = plain[m.id];
           return (
@@ -570,7 +598,7 @@ export function ChatScreen({
             value={draft}
             onChangeText={onDraftChange}
             placeholder="Message"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={COLORS.placeholder}
             multiline
             maxLength={MAX_MESSAGE_CHARS}
           />
@@ -697,7 +725,7 @@ export function NewChatScreen({
           value={query}
           onChangeText={search}
           placeholder="Search by username"
-          placeholderTextColor={COLORS.dim}
+          placeholderTextColor={COLORS.placeholder}
           autoCapitalize="none"
           autoCorrect={false}
           autoFocus
@@ -726,8 +754,8 @@ export function NewChatScreen({
       )}
       <Text style={styles.emptySub}>
         {store.mode === 'local'
-          ? 'Local mode: only accounts created on THIS phone are findable. Create a second account (sign out, then Create account) to test, or use the demo chat.'
-          : 'Supabase mode: accounts on any phone using the same Supabase project are findable.'}
+          ? 'Only accounts created on this phone are findable. Create a second account (sign out, then Create account) to test, or use the demo chat.'
+          : 'Accounts on any phone using Chat Spark are findable.'}
       </Text>
     </View>
   );
@@ -741,12 +769,14 @@ export function SettingsScreen({
   onClose,
   onLogout,
   onMeUpdated,
+  onOpenDetail,
 }: {
   me: PublicUser;
   identity: Identity;
   onClose: () => void;
   onLogout: () => void;
   onMeUpdated: (u: PublicUser) => void;
+  onOpenDetail: (page: 'about' | 'security') => void;
 }) {
   const [displayName, setDisplayName] = useState(me.displayName);
   const [bio, setBio] = useState(me.bio);
@@ -769,6 +799,13 @@ export function SettingsScreen({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save.');
     }
+  }
+
+  function confirmSignOut() {
+    Alert.alert('Sign out?', 'You will need your username and password to sign in again.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign out', style: 'destructive', onPress: onLogout },
+    ]);
   }
 
   return (
@@ -795,13 +832,18 @@ export function SettingsScreen({
           <Text style={styles.toggleLabel}>In-app notifications</Text>
           <Text style={styles.toggleValue}>{notifications ? 'On' : 'Off'}</Text>
         </TouchableOpacity>
+        <Text style={styles.sectionNote}>Push notifications need a push service and are not included in this free build — muting a chat hides its badge in the list.</Text>
       </Card>
-      <Text style={[styles.sectionNote, { paddingHorizontal: 16 }]}>Push notifications need a push service (Expo Push / FCM) and are not included in this free build — muting a chat hides its badge in the list.</Text>
 
-      <Text style={styles.sectionTitle}>Your safety number</Text>
+      <Text style={styles.sectionTitle}>Security</Text>
       <Card>
+        <Text style={styles.cardLabel}>Your safety number</Text>
         <Text style={styles.mono}>{safetyNumber(identity.publicKeyJwk)}</Text>
         <Text style={styles.sectionNote}>Compare this with what your contact sees for you. If it changes, your key changed — usually a new device.</Text>
+        <TouchableOpacity style={styles.detailRow} onPress={() => onOpenDetail('security')}>
+          <Text style={styles.detailRowText}>How encryption works</Text>
+          <Text style={styles.detailChevron}>›</Text>
+        </TouchableOpacity>
       </Card>
 
       <Text style={styles.sectionTitle}>Blocked accounts</Text>
@@ -824,18 +866,79 @@ export function SettingsScreen({
         )}
       </Card>
 
-      <Text style={styles.sectionTitle}>About this build</Text>
+      <Text style={styles.sectionTitle}>About</Text>
       <Card>
-        <Text style={styles.sectionNote}>
-          Chat Spark 1.0.0 • {store.mode === 'supabase' ? 'Supabase backend' : 'Local demo backend'} • Package com.murtaza.chatspark{'\n'}
-          Encryption: ECDH P-256 + AES-256-GCM, keys on this device. This is not the Signal double-ratchet.
-        </Text>
+        <TouchableOpacity style={styles.detailRow} onPress={() => onOpenDetail('about')}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.detailRowText}>About this build</Text>
+            <Text style={styles.sectionNote}>Chat Spark 1.0.0</Text>
+          </View>
+          <Text style={styles.detailChevron}>›</Text>
+        </TouchableOpacity>
       </Card>
 
-      <SecondaryButton label="Sign out" onPress={onLogout} />
+      <View style={{ marginTop: 24 }}>
+        <TouchableOpacity style={styles.signOutBtn} onPress={confirmSignOut}>
+          <Text style={styles.signOutText}>Sign out</Text>
+        </TouchableOpacity>
+      </View>
       <FadeIn delay={300} y={6}>
         <Text style={styles.footerCenter}>{FOOTER}</Text>
       </FadeIn>
+    </ScrollView>
+  );
+}
+
+/** Detail pages for the long technical text that used to sit on the
+ *  Settings screen itself. About holds the build / backend details;
+ *  Security explains how the encryption works, in plain words. */
+export function SettingsDetailScreen({
+  page,
+  onBack,
+}: {
+  page: 'about' | 'security';
+  onBack: () => void;
+}) {
+  return (
+    <ScrollView contentContainerStyle={styles.settingsWrap}>
+      <Header title={page === 'about' ? 'About this build' : 'Security'} onBack={onBack} />
+      <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
+        {page === 'about' ? (
+          <Card>
+            <Text style={styles.body}>Chat Spark 1.0.0</Text>
+            <Text style={styles.body}>Package com.murtaza.chatspark</Text>
+            <Text style={styles.body}>
+              Backend: Supabase (Postgres + Realtime). With no Supabase configured, the app runs in local demo mode
+              on this phone only.
+            </Text>
+            <Text style={styles.body}>
+              Encryption: ECDH P-256 + AES-256-GCM, with the keys kept on this device. This is not the Signal
+              double-ratchet.
+            </Text>
+            <Text style={styles.body}>{TAGLINE}</Text>
+            <Text style={[styles.body, { marginBottom: 0 }]}>{FOOTER}</Text>
+          </Card>
+        ) : (
+          <Card>
+            <Text style={styles.body}>
+              Every message is encrypted on your device before it is sent. The server only ever stores ciphertext, the
+              IV and an ephemeral public key — never your words.
+            </Text>
+            <Text style={styles.body}>
+              Each account has its own long-term key, made on the device where the account first signs in. A new
+              device makes a new key, so messages sent to the old key stay locked there — that is why old messages can
+              show as undecryptable after reinstalling.
+            </Text>
+            <Text style={styles.body}>
+              Your safety number is a fingerprint of your key. Compare it with what a contact sees for you, in person
+              or on a call you trust: if it changed, the key changed — usually a new device.
+            </Text>
+            <Text style={[styles.body, { marginBottom: 0 }]}>
+              This is not the Signal double-ratchet, and the server can still see who messaged whom and when.
+            </Text>
+          </Card>
+        )}
+      </View>
     </ScrollView>
   );
 }
@@ -889,24 +992,25 @@ const styles = StyleSheet.create({
   lockNote: { color: COLORS.dim, fontSize: 13, lineHeight: 19, marginTop: 18 },
   error: { color: COLORS.danger, fontSize: 14, fontWeight: '600', marginVertical: 8 },
   notice: { color: COLORS.presence, fontSize: 14, marginVertical: 8 },
-  title: { color: COLORS.text, fontSize: 24, fontWeight: '800', marginBottom: 8 },
+  title: { color: COLORS.text, fontSize: 24, fontWeight: '800', fontFamily: FONTS.serif, marginBottom: 8 },
   body: { color: COLORS.dim, fontSize: 15, lineHeight: 22, marginBottom: 10 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 12, backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  headerTitle: { color: COLORS.text, fontSize: 17, fontWeight: '700', flex: 1, textAlign: 'center' },
+  headerTitle: { color: COLORS.text, fontSize: 17, fontWeight: '700', fontFamily: FONTS.serif, flex: 1, textAlign: 'center' },
   headerBack: { width: 60, paddingVertical: 6 },
   headerBackText: { color: COLORS.accent, fontSize: 15, fontWeight: '600' },
-  chatsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  chatsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
   chatsProfile: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 },
-  chatsTitle: { color: COLORS.text, fontSize: 24, fontWeight: '800' },
-  chatsSub: { color: COLORS.dim, fontSize: 12, marginTop: 2 },
-  iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.surface2, alignItems: 'center', justifyContent: 'center' },
+  chatsHeading: { color: COLORS.text, fontSize: 30, fontWeight: '700', fontFamily: FONTS.serif, paddingHorizontal: 16, paddingTop: 2, paddingBottom: 4 },
+  iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, alignItems: 'center', justifyContent: 'center' },
   iconBtnText: { color: COLORS.text, fontSize: 18 },
   search: { flex: 1, color: COLORS.text, fontSize: 15, paddingVertical: 10 },
   searchIcon: { color: COLORS.dim, fontSize: 18, marginRight: 8 },
-  searchWrap: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 12, marginBottom: 8, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, borderRadius: 16, paddingHorizontal: 14 },
-  searchGlow: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderWidth: 2, borderColor: COLORS.accent, borderRadius: 16 },
-  separator: { height: 1, backgroundColor: COLORS.border, marginLeft: 84, marginRight: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 13, backgroundColor: COLORS.surface },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 12, marginBottom: 8, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 24, paddingHorizontal: 14 },
+  searchGlow: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderWidth: 2, borderColor: COLORS.accent, borderRadius: 24 },
+  skeletonRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginBottom: 8, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADII.card, padding: 14 },
+  skeletonAvatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: COLORS.surface2 },
+  skeletonBar: { height: 12, borderRadius: 6, backgroundColor: COLORS.surface2, marginBottom: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 13, marginHorizontal: 16, marginBottom: 8, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADII.card, ...SHADOWS.card },
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   rowName: { color: COLORS.text, fontSize: 16, fontWeight: '700' },
   rowTime: { color: COLORS.dim, fontSize: 12 },
@@ -923,8 +1027,8 @@ const styles = StyleSheet.create({
   menu: { backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border, paddingVertical: 4, ...SHADOWS.card },
   menuItem: { paddingHorizontal: 16, paddingVertical: 12 },
   menuText: { color: COLORS.text, fontSize: 15 },
-  lockBanner: { backgroundColor: COLORS.surface, margin: 12, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.card },
-  lockBannerText: { color: COLORS.dim, fontSize: 13, lineHeight: 18 },
+  lockBanner: { backgroundColor: COLORS.accentSoft, marginHorizontal: 12, marginTop: 10, marginBottom: 4, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12 },
+  lockBannerText: { color: COLORS.accentDark, fontSize: 12, lineHeight: 17, textAlign: 'center' },
   bubbleRow: { flexDirection: 'row', marginVertical: 3 },
   bubble: { maxWidth: '78%', borderRadius: RADII.bubble, paddingHorizontal: 14, paddingVertical: 10 },
   bubbleMine: { backgroundColor: COLORS.bubbleMine, borderBottomRightRadius: RADII.bubbleTail, ...SHADOWS.fab },
@@ -959,15 +1063,21 @@ const styles = StyleSheet.create({
   blockedBar: { padding: 16, borderTopWidth: 1, borderTopColor: COLORS.border, alignItems: 'center', backgroundColor: COLORS.surface },
   modalWrap: { flex: 1, backgroundColor: COLORS.scrim, justifyContent: 'flex-end' },
   modal: { backgroundColor: COLORS.surface, borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet, padding: 20, maxHeight: '85%', ...SHADOWS.sheet },
-  modalTitle: { color: COLORS.text, fontSize: 19, fontWeight: '800', marginBottom: 6 },
+  modalTitle: { color: COLORS.text, fontSize: 19, fontWeight: '800', fontFamily: FONTS.serif, marginBottom: 6 },
   modalSub: { color: COLORS.dim, fontSize: 14, marginBottom: 10 },
   modalSection: { color: COLORS.dim, fontSize: 13, lineHeight: 19, marginTop: 12 },
   mono: { color: COLORS.text, fontFamily: 'monospace', fontSize: 14, lineHeight: 20, marginTop: 10, backgroundColor: COLORS.surface2, borderRadius: 10, padding: 12 },
   optionRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   optionText: { color: COLORS.text, fontSize: 15 },
   settingsWrap: { flexGrow: 1, backgroundColor: COLORS.bg, paddingBottom: 24 },
-  sectionTitle: { color: COLORS.text, fontSize: 16, fontWeight: '700', marginTop: 24, marginBottom: 8, paddingHorizontal: 16 },
+  sectionTitle: { color: COLORS.text, fontSize: 17, fontWeight: '700', fontFamily: FONTS.serif, marginTop: 24, marginBottom: 8, paddingHorizontal: 16 },
   sectionNote: { color: COLORS.dim, fontSize: 13, lineHeight: 19, marginTop: 6 },
+  cardLabel: { color: COLORS.dim, fontSize: 13, fontWeight: '600', marginBottom: 8 },
+  detailRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 12, marginTop: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
+  detailRowText: { color: COLORS.text, fontSize: 15, fontWeight: '600' },
+  detailChevron: { color: COLORS.accent, fontSize: 22, fontWeight: '700' },
+  signOutBtn: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.danger, borderRadius: RADII.button, paddingVertical: 14, alignItems: 'center' },
+  signOutText: { color: COLORS.danger, fontSize: 15, fontWeight: '700' },
   toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },
   toggleLabel: { color: COLORS.text, fontSize: 15 },
   toggleValue: { color: COLORS.dim, fontSize: 15 },

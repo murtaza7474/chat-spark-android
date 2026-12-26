@@ -210,11 +210,6 @@ export function AuthForm({
             <Text style={styles.switchLink}>{mode === 'login' ? 'Create account' : 'Sign in'}</Text>
           </Text>
         </TouchableOpacity>
-        <Text style={styles.modeNote}>
-          {store.mode === 'supabase'
-            ? '● Supabase mode — real messaging between phones'
-            : '● Local mode — accounts and messages stay on this phone'}
-        </Text>
         <Text style={styles.lockNote}>
           🔒 No email or phone number needed. Messages are end-to-end encrypted on your device — the server only
           stores ciphertext it cannot read.
@@ -282,12 +277,6 @@ const styles = StyleSheet.create({
   switch: { alignSelf: 'center', marginTop: 18, paddingVertical: 6 },
   switchText: { fontSize: 15, color: WABI.inkSoft },
   switchLink: { color: COLORS.accent, fontWeight: '700' },
-  modeNote: {
-    textAlign: 'center',
-    fontSize: 12,
-    color: COLORS.dim,
-    marginTop: 16,
-  },
   lockNote: {
     textAlign: 'center',
     fontSize: 12,

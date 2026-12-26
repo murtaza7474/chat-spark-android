@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, DURATIONS, RADII, SHADOWS } from './theme';
+import { COLORS, DURATIONS, FONTS, RADII, SHADOWS } from './theme';
 import { PopIn } from './anim';
 import type { PublicUser } from './types';
 
@@ -14,10 +14,14 @@ export function initialsOf(user: PublicUser): string {
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? (parts[1]?.[0] ?? '') : '')).toUpperCase();
 }
 
+/** Warm Wabi hues for avatars — terracotta, amber, rose, lilac, mint —
+ *  so the coloured initials match the peach/cream app instead of the
+ *  old cold blue-violet range. */
+const AVATAR_HUES = [12, 36, 348, 268, 158];
 export function avatarHue(username: string): number {
   let hash = 0;
   for (let i = 0; i < username.length; i++) hash = (hash * 31 + username.charCodeAt(i)) % 360;
-  return 200 + (hash % 70);
+  return AVATAR_HUES[Math.abs(hash) % AVATAR_HUES.length];
 }
 
 export function fmtTime(iso: string): string {
@@ -170,7 +174,7 @@ export function Field({
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={COLORS.placeholder}
           secureTextEntry={secureTextEntry}
           autoCapitalize={autoCapitalize}
           autoCorrect={false}
@@ -296,6 +300,6 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   emptyIconText: { fontSize: 30 },
-  emptyTitle: { color: COLORS.text, fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  emptyTitle: { color: COLORS.text, fontSize: 18, fontWeight: '700', fontFamily: FONTS.serif, textAlign: 'center' },
   emptyBody: { color: COLORS.dim, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8 },
 });

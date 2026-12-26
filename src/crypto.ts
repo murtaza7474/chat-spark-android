@@ -1,6 +1,6 @@
-// End-to-end encryption for Chat Spark, done entirely on this device.
+// End-to-end encryption for Sidel, done entirely on this device.
 //
-// Scheme (same as the original Chat Spark Space): each account has a
+// Scheme (same as the original Sidel Space): each account has a
 // long-term ECDH P-256 identity keypair. Every message gets a fresh
 // ephemeral ECDH keypair; the shared secret is run through HKDF-SHA-256
 // to derive an AES-256-GCM key. The server / Supabase only ever stores

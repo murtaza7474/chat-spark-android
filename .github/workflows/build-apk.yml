@@ -5,25 +5,25 @@
 #   2. Installs the project's npm dependencies (`npm install`).
 #      package-lock.json IS in the repo now (uploaded by Murtaza).
 #   2b. Decodes the app icons from assets/*.png.b64 back to *.png.
-#      The icons are stored base64-encoded in the repo because the
-#      upload route cannot carry binary PNG files — the .b64 files
-#      are plain text, and this step restores the exact original
-#      PNGs before prebuild runs. There is no split-icon step:
-#      the full assets/icon.png.b64 is in the repo.
+#       The icons are stored base64-encoded in the repo because the
+#       upload route cannot carry binary PNG files — the .b64 files
+#       are plain text, and this step restores the exact original
+#       PNGs before prebuild runs. There is no split-icon step:
+#       the full assets/icon.png.b64 is in the repo.
 #   3. Runs `expo prebuild` to generate the native android/ folder from
 #      app.json (Continuous Native Generation — android/ is NOT committed).
 #   3b. Make Gradle bundle the JavaScript into the debug APK.
-#      assembleDebug SKIPS JS bundling for debuggable variants by
-#      default (see the generated android/app/build.gradle comment:
-#      "For those we're going to skip the bundling of the JS bundle").
-#      That is why the first APK showed "Unable to load script" on a
-#      real phone — it tried to load JS from Metro on a computer.
-#      Setting debuggableVariants = [] makes Gradle bundle the JS
-#      (via Expo CLI's export:embed, the supported path for Expo
-#      projects) into the debug APK too, so it runs standalone.
-#      Do NOT use `npx react-native bundle` here: Expo projects do
-#      not ship @react-native-community/cli / @react-native/metro-config,
-#      so that command fails (that is what broke run #3).
+#       assembleDebug SKIPS JS bundling for debuggable variants by
+#       default (see the generated android/app/build.gradle comment:
+#       "For those we're going to skip the bundling of the JS bundle").
+#       That is why the first APK showed "Unable to load script" on a
+#       real phone — it tried to load JS from Metro on a computer.
+#       Setting debuggableVariants = [] makes Gradle bundle the JS
+#       (via Expo CLI's export:embed, the supported path for Expo
+#       projects) into the debug APK too, so it runs standalone.
+#       Do NOT use `npx react-native bundle` here: Expo projects do
+#       not ship @react-native-community/cli / @react-native/metro-config,
+#       so that command fails (that is what broke run #3).
 #   4. Runs Gradle assembleDebug to build a DEBUG APK.
 #      The APK is still signed with the standard Android debug
 #      key, which is fine for installing directly from a website.
@@ -66,7 +66,16 @@ jobs:
         run: npm install
       - name: Create .env from secrets
         run: |
-          printf 'EXPO_PUBLIC_SUPABASE_URL=%s\nEXPO_PUBLIC_SUPABASE_ANON_KEY=%s\n' "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}" "${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}" > .env
+          printf 'EXPO_PUBLIC_SUPABASE_URL=%s\nEXPO_PUBLIC_SUPABASE_ANON_KEY=%s\n' "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}" "${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}"
+      - name: Verify Supabase config
+        run: |
+          test -s .env || { echo "ERROR: .env missing"; exit 1; }
+          URL=$(grep '^EXPO_PUBLIC_SUPABASE_URL=' .env | cut -d= -f2-)
+          KEY=$(grep '^EXPO_PUBLIC_SUPABASE_ANON_KEY=' .env | cut -d= -f2-)
+          test -n "$URL" && test -n "$KEY" || { echo "ERROR: empty Supabase value"; exit 1; }
+          echo "url length: ${#URL}  key length: ${#KEY}"
+          test "$URL" = "https://rpfwarifzukpzcwiowsm.supabase.co" || { echo "ERROR: wrong Supabase URL"; exit 1; }
+          python3 -c "import sys,json,base64; p=sys.argv[1].split('.')[1]; p+='='*(-len(p)%4); d=json.loads(base64.urlsafe_b64decode(p)); assert d.get('ref')=='rpfwarifzukpzcwiowsm' and d.get('role')=='anon', d; print('Supabase config OK (ref rpfwarifzukpzcwiowsm, role anon)')" "$KEY"
       - name: Typecheck
         run: npm run typecheck
       - name: Restore app icons from base64

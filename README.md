@@ -208,7 +208,7 @@ downloads automatically, so that build takes longer than usual.
 ## Project layout
 
 ```
-chat-spark-android/
+sidel-android/
 ├── App.tsx                     # Root screen switcher (splash / auth / chats / chat / settings)
 ├── app.json                    # Expo config — name, slug, version, android package
 ├── eas.json                    # EAS Build profiles — all APK, not AAB

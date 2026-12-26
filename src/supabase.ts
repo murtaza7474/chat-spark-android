@@ -4,7 +4,7 @@
 //
 // SECURITY NOTE (read this before going live): this demo-grade setup
 // uses the anon key and permissive policies in supabase/schema.sql,
-// because Supabase Auth is email-based and Chat Spark accounts are
+// because Supabase Auth is email-based and Sidel accounts are
 // username + password. Messages are end-to-end encrypted on-device, so
 // Supabase only ever sees ciphertext — but WHO messaged WHOM and WHEN
 // is visible in the tables, and a leaked anon key lets anyone read

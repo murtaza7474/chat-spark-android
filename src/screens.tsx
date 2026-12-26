@@ -11,14 +11,18 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { FadeIn, PressScale, Pulse, SlideIn, SpringIn, TypingDots } from './anim';
-import { COLORS, DURATIONS, FONTS, FOOTER, MAX_MESSAGE_CHARS, RADII, SHADOWS, TAGLINE } from './theme';
+import { COLORS, DURATIONS, FONTS, FOOTER, MAX_MESSAGE_CHARS, RADII, SHADOWS, STUDIO, TAGLINE } from './theme';
 import { OnboardingFlow } from './wabi';
 import type { ChatData, ConversationSummary, PublicUser } from './types';
 import type { Identity } from './crypto';
 import { createIdentity, decryptCopy, safetyNumber } from './crypto';
 import { store, type Session } from './store';
-import { Avatar, Card, EmptyState, Field, PrimaryButton, SecondaryButton, UnreadBadge, disappearingLabel, displayNameOf, fmtListTime, fmtTime, lastSeenLabel } from './ui';
+import { CallScreen } from './CallScreen';
+import type { CallKind } from './calls';
+import { Avatar, Card, DISAPPEAR_AFTER_SEEN, EmptyState, Field, PrimaryButton, SecondaryButton, UnreadBadge, disappearingLabel, displayNameOf, fmtListTime, fmtTime, lastSeenLabel } from './ui';
 
 // ---------- shared ----------
 
@@ -28,8 +32,12 @@ function ErrorText({ message }: { message: string }) {
 }
 
 function Header({ title, onBack, right }: { title: string; onBack?: () => void; right?: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  // The header sits below the status bar / notch: without the top
+  // inset it renders underneath them (the phone in the photos has a
+  // waterdrop notch at the top centre, exactly where the title sits).
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, { paddingTop: insets.top + 10, paddingBottom: 10 }]}>
       {onBack ? (
         <TouchableOpacity onPress={onBack} style={styles.headerBack}>
           <Text style={styles.headerBackText}>‹ Back</Text>
@@ -71,6 +79,7 @@ export function AuthScreen({ onAuthed }: { onAuthed: (s: Session, user: PublicUs
 
 
 export function KeySetupScreen({ username, onDone, onSignOut }: { username: string; onDone: (identity: Identity, user: PublicUser) => void; onSignOut: () => void }) {
+  const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function createKey() {
@@ -87,7 +96,7 @@ export function KeySetupScreen({ username, onDone, onSignOut }: { username: stri
     }
   }
   return (
-    <View style={styles.authWrap}>
+    <View style={[styles.authWrap, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
       <SpringIn delay={0} y={20}>
         <Text style={styles.title}>New device, new key</Text>
       </SpringIn>
@@ -149,6 +158,7 @@ export function ChatsScreen({
   const [convs, setConvs] = useState<ConversationSummary[]>([]);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const insets = useSafeAreaInsets();
   // Search focus glow (blue border overlay, opacity only).
   const [searchFocused, setSearchFocused] = useState(false);
   const searchGlow = useState(() => new Animated.Value(0))[0];
@@ -212,7 +222,7 @@ export function ChatsScreen({
 
   return (
     <View style={styles.screen}>
-      <View style={styles.chatsHeader}>
+      <View style={[styles.chatsHeader, { paddingTop: insets.top + 14 }]}>
         <TouchableOpacity onPress={onSettings} style={styles.chatsProfile} activeOpacity={0.8}>
           <Avatar user={me} size={44} showPresence />
         </TouchableOpacity>
@@ -289,7 +299,7 @@ export function ChatsScreen({
         />
       )}
       <FadeIn delay={360} y={6}>
-        <Text style={styles.footerCenter}>{FOOTER}</Text>
+        <Text style={[styles.footerCenter, { paddingBottom: insets.bottom + 10 }]}>{FOOTER}</Text>
       </FadeIn>
     </View>
   );
@@ -299,6 +309,7 @@ export function ChatsScreen({
 
 const DISAPPEARING_OPTIONS: { label: string; seconds: number | null }[] = [
   { label: 'Off', seconds: null },
+  { label: 'After seen', seconds: DISAPPEAR_AFTER_SEEN },
   { label: '1 hour', seconds: 3600 },
   { label: '24 hours', seconds: 86400 },
   { label: '7 days', seconds: 604800 },
@@ -345,6 +356,9 @@ export function ChatScreen({
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheet, setSheet] = useState<'profile' | 'disappearing' | 'block' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
+  // A call started from this chat ('voice' | 'video'), or null when not calling.
+  const [outgoingCall, setOutgoingCall] = useState<CallKind | null>(null);
+  const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList>(null);
   const lastTypingSent = useRef(0);
   const { plain, locked } = useDecrypted(chat, identity);
@@ -440,6 +454,20 @@ export function ChatScreen({
     }
   }
 
+  // Calls need the Supabase-connected build: in local mode the other
+  // phone cannot be reached from this phone alone, so there is nobody
+  // on the other end to ring.
+  function startCall(kind: CallKind) {
+    if (store.mode === 'local') {
+      Alert.alert(
+        'Calls need Supabase mode',
+        'Calling another phone needs the Supabase-connected build — in local mode the other phone cannot be reached from this phone alone. Set up Supabase (see README, Step 4) and install that build on both phones.',
+      );
+      return;
+    }
+    setOutgoingCall(kind);
+  }
+
   if (!chat) {
     return (
       <View style={styles.screen}>
@@ -455,7 +483,7 @@ export function ChatScreen({
 
   return (
     <View style={styles.screen}>
-      <View style={styles.chatHeader}>
+      <View style={[styles.chatHeader, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity onPress={onBack} style={styles.headerBack}>
           <Text style={styles.headerBackText}>‹ Chats</Text>
         </TouchableOpacity>
@@ -469,6 +497,12 @@ export function ChatScreen({
               {chat.typing ? 'typing…' : lastSeenLabel(other)}
             </Text>
           </View>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => startCall('voice')} style={styles.iconBtn} accessibilityLabel="Voice call">
+          <Text style={styles.iconBtnText}>📞</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => startCall('video')} style={styles.iconBtn} accessibilityLabel="Video call">
+          <Text style={styles.iconBtnText}>📹</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => setMenuOpen(!menuOpen)} style={styles.iconBtn}>
           <Text style={styles.iconBtnText}>⋮</Text>
@@ -613,7 +647,10 @@ export function ChatScreen({
 
       <Modal visible={sheet !== null} transparent animationType="slide" onRequestClose={() => setSheet(null)}>
         <View style={styles.modalWrap}>
-          <View style={styles.modal}>
+          {/* Bottom inset: the sheet's Close button used to hide behind
+              the phone's own home / back buttons. The sheet now ends
+              above the navigation bar. */}
+          <View style={[styles.modal, { paddingBottom: insets.bottom + 20 }]}>
             {sheet === 'profile' ? (
               <>
                 <Text style={styles.modalTitle}>{displayNameOf(other)}</Text>
@@ -627,7 +664,7 @@ export function ChatScreen({
             {sheet === 'disappearing' ? (
               <>
                 <Text style={styles.modalTitle}>Disappearing messages</Text>
-                <Text style={styles.body}>New messages delete themselves after the timer ends. This can&apos;t stop screenshots or copying text before it disappears.</Text>
+                <Text style={styles.body}>After seen: a new message disappears shortly after the other person has seen it. With a timer, new messages delete themselves when the timer ends. This can&apos;t stop screenshots or copying text before it disappears.</Text>
                 {DISAPPEARING_OPTIONS.map((opt) => (
                   <TouchableOpacity
                     key={opt.label}
@@ -669,6 +706,18 @@ export function ChatScreen({
           </View>
         </View>
       </Modal>
+
+      {outgoingCall ? (
+        <CallScreen
+          me={me}
+          other={other}
+          conversationId={conversationId}
+          isCaller
+          incomingOffer={null}
+          kind={outgoingCall}
+          onEnd={() => setOutgoingCall(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -784,10 +833,67 @@ export function SettingsScreen({
   const [blocked, setBlocked] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     void store.listBlocked(me.username).then(setBlocked).catch(() => undefined);
+    // The toggle used to be local state only (always "On", wired to
+    // nothing). It is now the saved setting the banner watcher reads.
+    void store
+      .getSettings()
+      .then((s) => setNotifications(s.inAppNotifications))
+      .catch(() => undefined);
   }, [me.username]);
+
+  async function toggleNotifications() {
+    const next = !notifications;
+    setNotifications(next);
+    await store.setSettings({ inAppNotifications: next });
+  }
+
+  async function pickPhoto() {
+    setError('');
+    setNotice('');
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setError('Photo access was not allowed. Allow photos for Sidel in the phone settings, then try again.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+      base64: true,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    setPhotoBusy(true);
+    try {
+      const updated = await store.setProfilePhoto(me.username, result.assets[0]);
+      onMeUpdated(updated);
+      setNotice('Profile photo updated.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the photo.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function removePhoto() {
+    setError('');
+    setNotice('');
+    setPhotoBusy(true);
+    try {
+      const updated = await store.removeProfilePhoto(me.username);
+      onMeUpdated(updated);
+      setNotice('Profile photo removed.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove the photo.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
 
   async function save() {
     setError('');
@@ -809,12 +915,26 @@ export function SettingsScreen({
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.settingsWrap}>
+    <ScrollView contentContainerStyle={[styles.settingsWrap, { paddingBottom: insets.bottom + 24 }]}>
       <Header title="Settings" onBack={onClose} />
       <View style={{ alignItems: 'center', marginTop: 16 }}>
-        <Avatar user={me} size={84} />
+        {/* The avatar is a button now: tapping it used to do nothing,
+            which is why the photo could never be changed. */}
+        <TouchableOpacity onPress={pickPhoto} disabled={photoBusy} activeOpacity={0.8}>
+          <Avatar user={me} size={84} />
+        </TouchableOpacity>
         <Text style={styles.title}>{displayNameOf(me)}</Text>
         <Text style={styles.modalSub}>@{me.username}</Text>
+        <TouchableOpacity onPress={pickPhoto} disabled={photoBusy}>
+          <Text style={{ color: COLORS.accent, fontSize: 14, fontWeight: '600', marginTop: 4 }}>
+            {photoBusy ? 'Saving photo…' : me.avatarUrl ? 'Change photo' : 'Add a profile photo'}
+          </Text>
+        </TouchableOpacity>
+        {me.avatarUrl ? (
+          <TouchableOpacity onPress={removePhoto} disabled={photoBusy}>
+            <Text style={{ color: COLORS.danger, fontSize: 13, marginTop: 6 }}>Remove photo</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
       <View style={{ marginTop: 20 }}>
         <Card>
@@ -828,11 +948,11 @@ export function SettingsScreen({
 
       <Text style={styles.sectionTitle}>Notifications</Text>
       <Card>
-        <TouchableOpacity style={styles.toggleRow} onPress={() => setNotifications(!notifications)}>
+        <TouchableOpacity style={styles.toggleRow} onPress={toggleNotifications}>
           <Text style={styles.toggleLabel}>In-app notifications</Text>
           <Text style={styles.toggleValue}>{notifications ? 'On' : 'Off'}</Text>
         </TouchableOpacity>
-        <Text style={styles.sectionNote}>Push notifications need a push service and are not included in this free build — muting a chat hides its badge in the list.</Text>
+        <Text style={styles.sectionNote}>When this is on, a new message shows a banner at the top while you are in the app. Push notifications (when the app is closed) need a push service and are not included in this free build. Muting a chat hides its badge in the list.</Text>
       </Card>
 
       <Text style={styles.sectionTitle}>Security</Text>
@@ -871,7 +991,7 @@ export function SettingsScreen({
         <TouchableOpacity style={styles.detailRow} onPress={() => onOpenDetail('about')}>
           <View style={{ flex: 1 }}>
             <Text style={styles.detailRowText}>About this build</Text>
-            <Text style={styles.sectionNote}>Sidel 1.0.0</Text>
+            <Text style={styles.sectionNote}>Sidel 1.0.0 — by {STUDIO}</Text>
           </View>
           <Text style={styles.detailChevron}>›</Text>
         </TouchableOpacity>
@@ -883,7 +1003,7 @@ export function SettingsScreen({
         </TouchableOpacity>
       </View>
       <FadeIn delay={300} y={6}>
-        <Text style={styles.footerCenter}>{FOOTER}</Text>
+        <Text style={[styles.footerCenter, { paddingBottom: insets.bottom + 10 }]}>{FOOTER}</Text>
       </FadeIn>
     </ScrollView>
   );
@@ -899,13 +1019,14 @@ export function SettingsDetailScreen({
   page: 'about' | 'security';
   onBack: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   return (
-    <ScrollView contentContainerStyle={styles.settingsWrap}>
+    <ScrollView contentContainerStyle={[styles.settingsWrap, { paddingBottom: insets.bottom + 24 }]}>
       <Header title={page === 'about' ? 'About this build' : 'Security'} onBack={onBack} />
       <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
         {page === 'about' ? (
           <Card>
-            <Text style={styles.body}>Sidel 1.0.0</Text>
+            <Text style={styles.body}>Sidel 1.0.0 — by {STUDIO}</Text>
             <Text style={styles.body}>Package com.murtaza.chatspark</Text>
             <Text style={styles.body}>
               Backend: Supabase (Postgres + Realtime). With no Supabase configured, the app runs in local demo mode

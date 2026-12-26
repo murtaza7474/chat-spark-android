@@ -8,7 +8,7 @@ import {
   PlayfairDisplay_700Bold,
 } from '@expo-google-fonts/playfair-display';
 import { FadeIn, SpringIn } from './anim';
-import { COLORS, DURATIONS, FONTS, FOOTER, RADII, SHADOWS, WABI } from './theme';
+import { COLORS, DURATIONS, FONTS, FOOTER, RADII, SHADOWS, STUDIO, WABI } from './theme';
 import type { PublicUser } from './types';
 import type { Identity } from './crypto';
 import { createIdentity } from './crypto';
@@ -221,7 +221,9 @@ export function AuthForm({
           below the fold — and under the nav bar — so it could not be
           seen on the login screen. */}
       <View style={[styles.fixedFooter, { paddingBottom: insets.bottom + 10 }]}>
-        <Text style={styles.footer}>{FOOTER}</Text>
+        <Text style={styles.footer}>
+          {FOOTER} • {STUDIO}
+        </Text>
       </View>
     </Animated.View>
   );

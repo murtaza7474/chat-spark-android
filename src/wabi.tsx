@@ -32,7 +32,7 @@ import {
 } from '@shopify/react-native-skia';
 import { useReducedMotion } from './anim';
 import { AuthForm, usePlayfairFonts } from './auth-form';
-import { WABI } from './theme';
+import { FOOTER, STUDIO, WABI } from './theme';
 import type { PublicUser } from './types';
 import type { Identity } from './crypto';
 import type { Session } from './store';
@@ -574,7 +574,9 @@ export function OnboardingFlow({
           bar. The login card has its own fixed footer (see auth-form),
           so the signature stays visible on the login screen too. */}
       <Animated.View pointerEvents="none" style={[styles.footerWrap, { bottom: 26 + insets.bottom }, footerStyle]}>
-        <Text style={styles.footer}>Made by Murtaza</Text>
+        <Text style={styles.footer}>
+          {FOOTER} • {STUDIO}
+        </Text>
       </Animated.View>
 
       {/* The login card, rising with the swipe. Rendered above the canvas

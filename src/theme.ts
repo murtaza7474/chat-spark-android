@@ -1,4 +1,4 @@
-// Chat Spark design system — ONE shared theme for the whole app.
+// Sidel design system — ONE shared theme for the whole app.
 //
 // The splash / login scene (src/wabi.tsx) is warm peach and cream, so
 // the inside of the app is now the same palette: cream canvas, warm

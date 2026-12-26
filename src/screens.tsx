@@ -57,18 +57,16 @@ export function SplashScreen({
   onEnter,
   onAuthed,
   ready,
-  autoAdvance,
 }: {
   onEnter: () => void;
   onAuthed: (s: Session, user: PublicUser, identity: Identity | null, needsKeySetup: boolean) => void;
   ready: boolean;
-  autoAdvance: boolean;
 }) {
-  return <OnboardingFlow phase="splash" ready={ready} autoAdvance={autoAdvance} onEnter={onEnter} onAuthed={onAuthed} />;
+  return <OnboardingFlow phase="splash" ready={ready} onEnter={onEnter} onAuthed={onAuthed} />;
 }
 
 export function AuthScreen({ onAuthed }: { onAuthed: (s: Session, user: PublicUser, identity: Identity | null, needsKeySetup: boolean) => void }) {
-  return <OnboardingFlow phase="auth" ready autoAdvance={false} onEnter={() => undefined} onAuthed={onAuthed} />;
+  return <OnboardingFlow phase="auth" ready onEnter={() => undefined} onAuthed={onAuthed} />;
 }
 
 
